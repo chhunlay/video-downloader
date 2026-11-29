@@ -21,7 +21,7 @@ READ_SIZE = 64 * 1024
 class _ClientGone(Exception):
     """ffmpeg closed the connection; not an upstream error, so never retried."""
 
-
+ 
 class _Stream:
     """One upstream file the relay serves: its link, headers, size and refresher."""
 
