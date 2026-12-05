@@ -5,6 +5,11 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.17.1] - 2026-12-05
+### Added
+- README screenshots of the web app on a computer and a phone, in light
+  and dark (GitHub shows the one matching your theme).
+
 ## [0.17.0] - 2026-11-24
 ### Added
 - The download counts show the total size downloaded (e.g. "4.2 GB").
