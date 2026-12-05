@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.17.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.17.1-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.8.19-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -22,6 +22,19 @@ same `downloader.py`. Downloaded video/TikTok clips are automatically
 re-encoded to be safe to re-post on Instagram, TikTok, and Facebook -
 fixing the choppy playback and slow uploads you get from posting a raw
 downloaded file directly.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop-dark.png">
+    <img src="docs/screenshots/desktop-light.png" alt="Video Downloader with a YouTube video loaded and the resolution picker open" width="640">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.png">
+    <img src="docs/screenshots/phone-light.png" alt="Video Downloader on a phone" width="200">
+  </picture>
+</p>
+<p align="center"><sub>Shown with Big Buck Bunny (Blender Foundation, CC BY). The screenshots follow your GitHub light or dark theme.</sub></p>
 
 ## Features
 
