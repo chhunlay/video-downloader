@@ -14,7 +14,7 @@ meaningful batch of work its own entry.
 - YouTube could leave out some formats because yt-dlp couldn't solve its
   JavaScript challenge. The solver package (`yt-dlp-ejs`) is now installed
   too: it uses Deno, which is already on this Mac.
-
+ 
 ## [0.17.1] - 2026-12-05
 ### Added
 - README screenshots of the web app on a computer and a phone, in light
