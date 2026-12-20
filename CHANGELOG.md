@@ -5,6 +5,16 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.17.2] - 2026-12-19
+### Changed
+- yt-dlp updated from 2026.8.19 to 2026.12.12, to keep up with changes on
+  YouTube and other sites.
+
+### Fixed
+- YouTube could leave out some formats because yt-dlp couldn't solve its
+  JavaScript challenge. The solver package (`yt-dlp-ejs`) is now installed
+  too: it uses Deno, which is already on this Mac.
+ 
 ## [0.17.1] - 2026-12-05
 ### Added
 - README screenshots of the web app on a computer and a phone, in light

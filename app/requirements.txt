@@ -1,5 +1,6 @@
 Flask==3.1.2
-yt-dlp==2026.8.19
+yt-dlp==2026.12.12
+yt-dlp-ejs==0.9.0
 pillow==12.2.0
 requests==2.33.1
 pywebview==6.2.1
