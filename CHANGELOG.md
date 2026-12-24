@@ -5,6 +5,14 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.1] - 2026-12-24
+### Security
+- The Telegram bot is private: only the accounts in `ALLOWED_USERS`
+  (in `app/.env`) can use it, for messages and quality buttons alike.
+  Anyone else gets a short reply with their user ID and nothing is
+  downloaded. **If you use the bot:** message it once, put the ID it
+  replies with in `ALLOWED_USERS`, and restart it.
+
 ## [0.18.0] - 2026-12-24
 ### Security
 - Other devices need an **access code**: a phone on your Wi-Fi or anyone
