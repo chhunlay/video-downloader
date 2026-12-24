@@ -5,6 +5,28 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.0] - 2026-12-24
+### Security
+- Other devices need an **access code**: a phone on your Wi-Fi or anyone
+  with the public tunnel link sees a code page instead of the app, and every
+  route answers 401 until the device is unlocked. The Mac itself needs no
+  code. Tunnel visitors (who arrive through localhost) are never mistaken
+  for the Mac.
+- Unlock by opening the phone link shown on the Mac's page and in the
+  terminal, or by typing the code. The device gets a 30-day cookie that
+  holds a keyed hash, never the code (HttpOnly, SameSite=Strict). The code
+  is compared in constant time, and 10 wrong codes lock a device out for
+  15 minutes.
+- Other websites can no longer make your browser start or delete
+  downloads on this Mac (cross-site request check on POST and DELETE).
+- Requests bigger than 1 MB are refused.
+
+### Added
+- The Mac's page shows phone links by name (`<mac>.local`, which keeps
+  working on other networks) and by address. Unlocking keeps a shared
+  `?url=` or `?text=` link and returns to it.
+- `ACCESS_CODE` in `app/.env` sets your own code.
+
 ## [0.17.2] - 2026-12-19
 ### Changed
 - yt-dlp updated from 2026.8.19 to 2026.12.12, to keep up with changes on

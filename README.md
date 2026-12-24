@@ -117,13 +117,33 @@ python app.py --tunnel
 It prints one `*.trycloudflare.com` address and closes it when the app
 stops. The server doesn't auto-reload: restart it after changing the code.
 
+### Access code for other devices
+
+The Mac running the app can always use it. **Every other device** (a phone
+on your Wi-Fi, or anyone opening the public link) has to enter an access
+code first, so nobody else on the network or the internet can download
+through your Mac, see your downloads or delete them.
+
+- The code is made the first time the app starts and kept in
+  `~/Library/Application Support/Video Downloader/access-code`. To choose
+  your own, set `ACCESS_CODE=` in `app/.env`.
+- **Easiest:** the bottom of the page on the Mac, and the terminal, show a
+  phone link with the code in it. Open it once on the phone; it stays
+  unlocked for 30 days. For the public link, add `?code=<the code>` to its
+  address the first time.
+- Or type the code on the page that asks for it. After 10 wrong codes a
+  device has to wait 15 minutes.
+- Delete the `access-code` file and restart to make a new code and lock
+  every device out again.
+
 ### Sending links from your phone or browser
 
 Open the page with a link in its address and the preview loads by itself:
 `http://<your-mac>.local:5050/?url=<link>`. `?text=` works too and picks
 the first link out of shared text like "Song title https://...". Find
 `<your-mac>` with `scutil --get LocalHostName`; the phone must be on the
-same Wi-Fi.
+same Wi-Fi, and unlocked once with the phone link (see above) for that same
+address. A locked phone asks for the code and then carries on with the link.
 
 **iPhone (Shortcuts app):** New shortcut, then:
 

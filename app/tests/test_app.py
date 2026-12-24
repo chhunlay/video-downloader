@@ -8,61 +8,15 @@ import time
 import pytest
 import yt_dlp
 
+import access
 import app as webapp
 from jobs import JobStore
 
-# Captured before any fixture swaps threading.Thread for InlineThread
+# Captured before the store fixture (conftest.py) swaps threading.Thread for InlineThread
 RealThread = threading.Thread
 
 # A visitor on another device; downloads from this Mac go to ~/Downloads instead
 REMOTE_VISITOR = "203.0.113.9"
-
-
-class InlineThread:
-    """Runs the target right away instead of on a real thread."""
-
-    def __init__(self, target, args):
-        """
-        Stores the target and its arguments.
-
-        Parameters:
-        target (callable): The function to run.
-        args (tuple): Its positional arguments.
-        """
-        self.target, self.args = target, args
-
-    def start(self):
-        """Runs the target now."""
-        self.target(*self.args)
-
-
-@pytest.fixture
-def store(tmp_path, tmp_path_factory, monkeypatch):
-    """
-    Gives the app a job store in a temp folder and runs workers synchronously.
-
-    Parameters:
-    tmp_path (pathlib.Path): pytest's temp folder.
-    tmp_path_factory (pytest.TempPathFactory): Makes the separate stats folder.
-    monkeypatch (pytest.MonkeyPatch): pytest's patcher.
-
-    Returns:
-    JobStore: The store the app now uses.
-    """
-    job_store = JobStore(str(tmp_path))
-    monkeypatch.setattr(webapp, "store", job_store)
-    monkeypatch.setattr(webapp.threading, "Thread", InlineThread)
-
-    def no_real_downloads(*args, **kwargs):
-        raise AssertionError("a test reached the real download_media")
-
-    # Tests that download replace this with a fake; the rest must never hit the network
-    monkeypatch.setattr(webapp, "download_media", no_real_downloads)
-    # Never touch the real ~/Downloads
-    monkeypatch.setattr(webapp, "SAVE_DIR", str(tmp_path / "Downloads"))
-    # Never touch the real stats file; kept outside the store folder like the real one
-    monkeypatch.setattr(webapp, "STATS_FILE", str(tmp_path_factory.mktemp("stats") / "stats.jsonl"))
-    return job_store
 
 
 @pytest.fixture
@@ -77,7 +31,10 @@ def client(store):
     flask.testing.FlaskClient: The test client.
     """
     webapp.app.config["TESTING"] = True
-    return webapp.app.test_client()
+    test_client = webapp.app.test_client()
+    # Requests from REMOTE_VISITOR act as an unlocked phone; test_access.py covers locking
+    test_client.set_cookie(access.COOKIE, access.cookie_value(webapp.ACCESS_CODE))
+    return test_client
 
 
 def fake_download(calls=None, extra_files=(), error=None):
@@ -783,6 +740,7 @@ def test_jobs_run_at_most_two_at_a_time(store, monkeypatch):
     monkeypatch.setattr(webapp, "download_media", fake)
     webapp.app.config["TESTING"] = True
     client = webapp.app.test_client()
+    client.set_cookie(access.COOKIE, access.cookie_value(webapp.ACCESS_CODE))
     ids = [start(client).get_json()["job_id"] for _ in range(4)]
     deadline = time.time() + 5
     while time.time() < deadline and not all(store.get(i).status == "done" for i in ids):
