@@ -3,6 +3,7 @@
 import pytest
 
 import access
+import linkcheck
 import app as webapp
 from jobs import JobStore
 
@@ -23,6 +24,8 @@ def known_access_code(monkeypatch):
     # Never depend on this machine's real name or network; tests that need them set their own
     monkeypatch.setattr(access, "local_hostname", lambda: None)
     monkeypatch.setattr(access, "lan_address", lambda: None)
+    # No real DNS in tests: names don't resolve unless a test says so (IP links are still checked)
+    monkeypatch.setattr(linkcheck, "_resolve", lambda host: [])
 
 
 class InlineThread:
