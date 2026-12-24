@@ -930,3 +930,17 @@ def test_footer_shows_version(client):
     """Checks the page footer shows the app version."""
     import version
     assert f"v{version.__version__}".encode() in client.get("/").data
+
+
+def test_private_links_are_refused_before_downloading(client, monkeypatch):
+    """Checks a link to the home network is refused at once, with a plain message."""
+    monkeypatch.setattr(webapp, "download_media", fake_download())
+    response = start(client, url="http://192.168.0.1/")
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Links to private or local addresses aren't allowed"}
+
+
+def test_private_links_get_no_preview(client):
+    """Checks /info refuses a link to this Mac and says why."""
+    response = client.post("/info", data={"url": "http://localhost:5050/stats"})
+    assert response.get_json() == {"error": "Links to private or local addresses aren't allowed"}
