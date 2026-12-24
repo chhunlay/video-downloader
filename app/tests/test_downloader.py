@@ -1240,3 +1240,12 @@ def test_cover_art_download_has_a_timeout(tmp_path, monkeypatch):
                                             {"url": "https://i/b.jpg", "width": 1280}]}
     assert downloader._fetch_cover_art(info, str(tmp_path)) == str(tmp_path / "thumb_temp.jpg")
     assert calls["timeout"] == downloader.COVER_ART_TIMEOUT
+
+
+def test_the_downloader_refuses_private_links(tmp_path):
+    """Checks download_media and get_video_info refuse private links themselves, whoever calls them."""
+    import linkcheck
+    with pytest.raises(linkcheck.BlockedLink):
+        downloader.download_media("http://10.0.0.1/v", "video", str(tmp_path))
+    with pytest.raises(linkcheck.BlockedLink):
+        downloader.get_video_info("http://127.0.0.1:5050/")
