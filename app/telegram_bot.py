@@ -7,6 +7,7 @@ Run: python telegram_bot.py  (needs TELEGRAM_BOT_TOKEN in .env, see .env.example
 """
 
 import asyncio
+import functools
 import logging
 import os
 import tempfile
@@ -26,6 +27,7 @@ from telegram.ext import (
 )
 
 import stats
+from linkcheck import BlockedLink, check_public_link
 from downloader import (
     download_media,
     download_percent,
@@ -39,6 +41,25 @@ from downloader import (
 load_dotenv()
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
+
+
+def parse_allowed_users(text):
+    """
+    Reads ALLOWED_USERS: Telegram user IDs separated by commas.
+
+    Parameters:
+    text (str/None): The setting, e.g. "123456789, 987654321".
+
+    Returns:
+    set: The numeric IDs; anything that isn't a positive number is ignored.
+    """
+    return {int(part) for part in (text or "").split(",") if part.strip().isdigit()}
+
+
+# Only these Telegram accounts may use the bot. Anyone can find a bot by its
+# name, and each download uses this Mac's bandwidth and disk, so an empty
+# list lets nobody in: strangers are told their ID so the owner can add it.
+ALLOWED_USERS = parse_allowed_users(os.environ.get("ALLOWED_USERS"))
 
 # Same download counts as the web page
 STATS_FILE = stats.STATS_FILE
@@ -200,6 +221,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "Send me a YouTube or TikTok link and I'll send the video back "
             "(TikTok links come back with the watermark removed)."
         )
+        return
+
+    try:
+        check_public_link(text)
+    except BlockedLink as e:
+        await update.message.reply_text(str(e))
         return
 
     dtype = pick_dtype(text)
@@ -417,6 +444,37 @@ async def run_download_and_send(update, context, status_msg, text, dtype, resolu
         await status_msg.delete()
 
 
+def private(handler):
+    """
+    Wraps a handler so only ALLOWED_USERS can use it.
+
+    A stranger's message gets a short reply with their user ID (so the owner
+    can add themselves); a stranger's button press is refused with an alert.
+    Nothing is downloaded for them.
+
+    Parameters:
+    handler (callable): An async python-telegram-bot handler.
+
+    Returns:
+    callable: The guarded handler.
+    """
+    @functools.wraps(handler)
+    async def guarded(update, context):
+        user = update.effective_user
+        if user is not None and user.id in ALLOWED_USERS:
+            return await handler(update, context)
+        user_id = user.id if user else "unknown"
+        logger.warning("Refused Telegram user %s: not in ALLOWED_USERS", user_id)
+        if update.callback_query is not None:
+            await update.callback_query.answer("This bot is private.", show_alert=True)
+        elif update.effective_message is not None:
+            await update.effective_message.reply_text(
+                f"This bot is private. Your Telegram user ID is {user_id}.\n"
+                "If this is your bot, add it to ALLOWED_USERS in app/.env on your Mac and restart the bot."
+            )
+    return guarded
+
+
 def main() -> None:
     """Starts the bot with long polling."""
     if not BOT_TOKEN:
@@ -427,10 +485,12 @@ def main() -> None:
 
     # concurrent_updates: a long download must not block other chats
     application = Application.builder().token(BOT_TOKEN).concurrent_updates(True).build()
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    application.add_handler(CallbackQueryHandler(handle_quality_choice, pattern=r"^q:"))
-    application.add_handler(CallbackQueryHandler(handle_resolution_choice, pattern=r"^r:"))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, private(handle_message)))
+    application.add_handler(CallbackQueryHandler(private(handle_quality_choice), pattern=r"^q:"))
+    application.add_handler(CallbackQueryHandler(private(handle_resolution_choice), pattern=r"^r:"))
 
+    if not ALLOWED_USERS:
+        logger.warning("ALLOWED_USERS is empty, so the bot refuses everyone. Message it once to get your ID.")
     logger.info("Bot starting (polling)...")
     application.run_polling()
 

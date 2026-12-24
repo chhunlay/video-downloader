@@ -1,0 +1,13 @@
+# Weekly pull requests for outdated or vulnerable packages and Actions
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /app
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly

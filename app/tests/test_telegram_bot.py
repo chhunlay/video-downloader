@@ -153,3 +153,116 @@ def test_bot_failed_upload_not_counted(monkeypatch, tmp_path):
     """Checks a video that never reached the chat is not counted."""
     summary = run_bot_download(monkeypatch, tmp_path, send_error=TimedOut())
     assert summary["total"] == 0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("", set()),
+    (None, set()),
+    ("123", {123}),
+    (" 123, 456 ,789 ", {123, 456, 789}),
+    ("123,abc,,-5", {123}),
+])
+def test_parse_allowed_users(text, expected):
+    """
+    Checks ALLOWED_USERS becomes a set of numeric Telegram user IDs, ignoring junk.
+
+    Parameters:
+    text (str/None): The setting.
+    expected (set): The IDs.
+    """
+    assert bot.parse_allowed_users(text) == expected
+
+
+class ReplyRecorder:
+    """Records replies sent to a message."""
+
+    def __init__(self):
+        """Starts with no replies."""
+        self.replies = []
+
+    async def reply_text(self, text, **kwargs):
+        """
+        Records a reply.
+
+        Parameters:
+        text (str): The reply.
+        """
+        self.replies.append(text)
+
+
+class AnswerRecorder:
+    """Records answers to a button press."""
+
+    def __init__(self):
+        """Starts with no answers."""
+        self.answers = []
+
+    async def answer(self, text=None, **kwargs):
+        """
+        Records an answer.
+
+        Parameters:
+        text (str/None): The answer text.
+        """
+        self.answers.append((text, kwargs))
+
+
+def fake_update(user_id, query=False):
+    """
+    Builds an update from a user, as a message or a button press.
+
+    Parameters:
+    user_id (int): The sender's Telegram ID.
+    query (bool): Build a button press instead of a message.
+
+    Returns:
+    SimpleNamespace: The update.
+    """
+    return SimpleNamespace(effective_user=SimpleNamespace(id=user_id),
+                           effective_message=ReplyRecorder(),
+                           callback_query=AnswerRecorder() if query else None)
+
+
+def test_only_allowed_users_reach_the_handler(monkeypatch):
+    """Checks a listed user gets through and a stranger is refused and told their ID."""
+    monkeypatch.setattr(bot, "ALLOWED_USERS", {111})
+    calls = []
+
+    async def handler(update, context):
+        calls.append(update.effective_user.id)
+
+    guarded = bot.private(handler)
+    asyncio.run(guarded(fake_update(111), None))
+    stranger = fake_update(999)
+    asyncio.run(guarded(stranger, None))
+    assert calls == [111]
+    assert "999" in stranger.effective_message.replies[0]
+    assert "ALLOWED_USERS" in stranger.effective_message.replies[0]
+
+
+def test_strangers_cannot_press_buttons(monkeypatch):
+    """Checks a button press from a stranger is refused without running the download."""
+    monkeypatch.setattr(bot, "ALLOWED_USERS", {111})
+    calls = []
+
+    async def handler(update, context):
+        calls.append("ran")
+
+    update = fake_update(999, query=True)
+    asyncio.run(bot.private(handler)(update, None))
+    assert calls == []
+    assert update.callback_query.answers[0][1].get("show_alert") is True
+
+
+def test_no_list_means_nobody(monkeypatch):
+    """Checks the bot is private by default: with ALLOWED_USERS empty, everyone is refused."""
+    monkeypatch.setattr(bot, "ALLOWED_USERS", set())
+    calls = []
+
+    async def handler(update, context):
+        calls.append("ran")
+
+    update = fake_update(111)
+    asyncio.run(bot.private(handler)(update, None))
+    assert calls == []
+    assert "111" in update.effective_message.replies[0]

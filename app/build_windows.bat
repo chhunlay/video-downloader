@@ -6,6 +6,7 @@ REM installed (pip install -r requirements.txt).
 
 pyinstaller --onefile --windowed --name VideoDownloader ^
     --add-data "templates;templates" ^
+    --add-data "static;static" ^
     desktop_app.py
 
 echo.

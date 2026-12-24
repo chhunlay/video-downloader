@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Video Downloader · Access code</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='locked.css') }}">
+</head>
+<body>
+    <main class="lock-card">
+        <h1>Video Downloader</h1>
+        <p class="lead">Enter the access code to use this downloader from another device.</p>
+        <form method="post" action="/unlock">
+            <label for="code">Access code</label>
+            <input id="code" name="code" type="password" autocomplete="current-password" autofocus required
+                   maxlength="200" aria-describedby="code-help">
+            <input type="hidden" name="next" value="{{ next_path }}">
+            {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+            <button type="submit">Unlock</button>
+        </form>
+        <p class="help" id="code-help">The code is on the Mac running the downloader, at the bottom of its page
+            and in its terminal. Opening the phone link shown there unlocks this device for 30 days.</p>
+        <p class="version">v{{ version }}</p>
+    </main>
+</body>
+</html>

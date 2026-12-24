@@ -5,6 +5,92 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.6] - 2026-12-24
+### Added
+- `SECURITY.md`: threats and what stops each one, your part, known limits,
+  and private reporting.
+- `CONTRIBUTING.md`: setup, branches, commits and the checklist for every change.
+- `docs/architecture.md`, `docs/api.md` and four decision records in
+  `docs/decisions/`.
+- GitHub Actions runs the tests and `pip-audit` on every push to `main` and
+  `staging`; Dependabot opens weekly update pull requests against `staging`.
+
+### Changed
+- README: Configuration, Security and Documentation sections, the current
+  project layout, and tests and version badges.
+
+## [0.18.5] - 2026-12-24
+### Security
+- Flask 3.1.2 → 3.1.3 and Pillow 12.2.0 → 13.0.0, fixing every known
+  vulnerability `pip-audit` reports for them. One Pillow advisory has no fix
+  yet (CVE-2026-137940); it is in `ImageMath`, which this app never uses.
+  Cover art in MP3s was checked with a real download.
+- `pip-audit` is in `requirements-dev.txt`: run `pip-audit -r requirements.txt`
+  to check the packages.
+
+## [0.18.4] - 2026-12-24
+### Fixed
+- The Windows build (`build_windows.bat`) now bundles the `static` folder.
+  Without it the app's styles and script were missing from
+  `VideoDownloader.exe`.
+
+## [0.18.3] - 2026-12-24
+### Security
+- Every response carries a strict **Content Security Policy**: the page
+  runs only its own script, with no inline scripts, `onclick=` handlers or
+  inline styles, connects only to this server, and can't be framed by
+  another site. Text from a video title could never run as code, even if
+  it got into the page as HTML. Also `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, a referrer policy and a permissions policy.
+- Tailwind is no longer loaded from its CDN, which ran someone else's
+  script with full access to the page. The same version (3.4.17) now
+  builds `app/static/tailwind.css`, served by the app. The page looks the same.
+
+### Changed
+- Buttons use `data-action` attributes and one click listener instead of
+  inline `onclick` handlers.
+
+## [0.18.2] - 2026-12-24
+### Security
+- Links to private or local addresses are refused: this Mac (`localhost`,
+  `127.0.0.1`), the home network (`192.168.x.x`, `10.x.x.x`), link-local and
+  cloud metadata addresses, including names that resolve to them and old
+  number forms like `2130706433`. Only `http://` and `https://` links are
+  accepted. Otherwise anyone allowed to send a link could make this Mac
+  fetch pages on your own network, such as the router's (SSRF). The check
+  runs in the downloader itself, so the web page, batches and the Telegram
+  bot are all covered.
+
+## [0.18.1] - 2026-12-24
+### Security
+- The Telegram bot is private: only the accounts in `ALLOWED_USERS`
+  (in `app/.env`) can use it, for messages and quality buttons alike.
+  Anyone else gets a short reply with their user ID and nothing is
+  downloaded. **If you use the bot:** message it once, put the ID it
+  replies with in `ALLOWED_USERS`, and restart it.
+
+## [0.18.0] - 2026-12-24
+### Security
+- Other devices need an **access code**: a phone on your Wi-Fi or anyone
+  with the public tunnel link sees a code page instead of the app, and every
+  route answers 401 until the device is unlocked. The Mac itself needs no
+  code. Tunnel visitors (who arrive through localhost) are never mistaken
+  for the Mac.
+- Unlock by opening the phone link shown on the Mac's page and in the
+  terminal, or by typing the code. The device gets a 30-day cookie that
+  holds a keyed hash, never the code (HttpOnly, SameSite=Strict). The code
+  is compared in constant time, and 10 wrong codes lock a device out for
+  15 minutes.
+- Other websites can no longer make your browser start or delete
+  downloads on this Mac (cross-site request check on POST and DELETE).
+- Requests bigger than 1 MB are refused.
+
+### Added
+- The Mac's page shows phone links by name (`<mac>.local`, which keeps
+  working on other networks) and by address. Unlocking keeps a shared
+  `?url=` or `?text=` link and returns to it.
+- `ACCESS_CODE` in `app/.env` sets your own code.
+
 ## [0.17.2] - 2026-12-19
 ### Changed
 - yt-dlp updated from 2026.8.19 to 2026.12.12, to keep up with changes on
