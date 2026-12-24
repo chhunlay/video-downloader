@@ -5,6 +5,15 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.5] - 2026-12-24
+### Security
+- Flask 3.1.2 → 3.1.3 and Pillow 12.2.0 → 13.0.0, fixing every known
+  vulnerability `pip-audit` reports for them. One Pillow advisory has no fix
+  yet (CVE-2026-137940); it is in `ImageMath`, which this app never uses.
+  Cover art in MP3s was checked with a real download.
+- `pip-audit` is in `requirements-dev.txt`: run `pip-audit -r requirements.txt`
+  to check the packages.
+
 ## [0.18.4] - 2026-12-24
 ### Fixed
 - The Windows build (`build_windows.bat`) now bundles the `static` folder.
