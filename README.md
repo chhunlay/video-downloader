@@ -246,6 +246,23 @@ routes and the bot's text helpers. yt-dlp, ffmpeg and YouTube are faked
 (the relay tests use a fake server on localhost), so the whole suite
 runs offline in a few seconds.
 
+
+### Changing the page's styles
+
+The page uses [Tailwind CSS](https://tailwindcss.com/) classes, built into
+`app/static/tailwind.css` (only the classes the page uses). After adding or
+changing classes in `templates/` or `static/script.js`, rebuild it (needs
+[Node.js](https://nodejs.org/)):
+
+```
+cd app
+npx tailwindcss@3.4.17 -c tailwind.config.js -i tailwind.input.css -o static/tailwind.css --minify
+```
+
+Own styles go in `static/style.css`. The page's security policy refuses
+inline scripts, `onclick=` attributes and `style=` attributes: use
+`data-action` for buttons (see the end of `static/script.js`) and classes
+for styles.
 ## Building a standalone Windows app
 
 See [`app/BUILD_WINDOWS.md`](app/BUILD_WINDOWS.md) for turning the web

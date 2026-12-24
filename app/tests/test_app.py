@@ -944,3 +944,25 @@ def test_private_links_get_no_preview(client):
     """Checks /info refuses a link to this Mac and says why."""
     response = client.post("/info", data={"url": "http://localhost:5050/stats"})
     assert response.get_json() == {"error": "Links to private or local addresses aren't allowed"}
+
+
+def test_pages_send_security_headers(client):
+    """Checks every response carries the security headers and a strict Content Security Policy."""
+    for path in ("/", "/stats"):
+        headers = client.get(path).headers
+        csp = headers["Content-Security-Policy"]
+        assert "script-src 'self'" in csp
+        assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "connect-src 'self'" in csp
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert headers["X-Frame-Options"] == "DENY"
+        assert headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+
+
+def test_the_page_runs_no_outside_or_inline_scripts(client):
+    """Checks the page only loads its own script and has no inline event handlers."""
+    page = client.get("/").data.decode()
+    assert "cdn.tailwindcss.com" not in page
+    assert "onclick=" not in page
+    assert "/static/tailwind.css" in page

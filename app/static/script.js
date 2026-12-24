@@ -237,7 +237,7 @@ function renderResolutions(resolutions, limitedNote) {
     // The highest resolution is selected by default
     $('resolutionSelect').value = resolutions[0][0];
     $('resolutionCards').innerHTML = resolutions.map(([h, size], i) =>
-        `<button type="button" class="res-card${i === 0 ? ' selected' : ''}" data-value="${h}" onclick="selectResolution('${h}')">` +
+        `<button type="button" class="res-card${i === 0 ? ' selected' : ''}" data-value="${h}" data-action="selectResolution" data-arg="${h}">` +
             `<span class="res-card-label">${h}p</span>` +
             (size ? `<span class="res-card-size">${size}</span>` : '') +
         `</button>`
@@ -712,3 +712,27 @@ window.addEventListener('pageshow', () => {
 });
 refreshHistory();
 loadStats();
+
+
+// Buttons name their action in data-action (and data-arg), instead of inline
+// onclick="..." handlers, so the page's Content Security Policy can forbid
+// inline scripts entirely.
+const ACTIONS = {
+    clearLink: () => clearLink(),
+    setMode: (mode) => setMode(mode),
+    toggleOptions: () => toggleOptions(),
+    toggleSubtitles: () => setSubtitlesEnabled(!subtitlesEnabled),
+    handleVideoClick: () => handleVideoClick(),
+    openPicker: (id) => openPicker(id),
+    closePickers: () => closePickers(),
+    startDownload: (dtype) => startDownload(dtype),
+    selectAudioQuality: (quality) => selectAudioQuality(quality),
+    cancelDownload: () => cancelDownload(),
+    selectResolution: (height) => selectResolution(height),
+};
+
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    const action = el && ACTIONS[el.dataset.action];
+    if (action) action(el.dataset.arg);
+});

@@ -443,6 +443,43 @@ def run_job(worker, job_id, target):
             shutil.rmtree(store.folder(job_id), ignore_errors=True)
 
 
+# What the page may load: only its own scripts and styles, Google Fonts, and
+# video thumbnails from any https site. No inline scripts or handlers run, so
+# text from a video title could never execute even if it got into the HTML.
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' https://fonts.googleapis.com",
+    "font-src https://fonts.gstatic.com",
+    "img-src 'self' https: data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+
+@app.after_request
+def add_security_headers(response):
+    """
+    Adds the security headers to every response.
+
+    Parameters:
+    response (flask.Response): The response.
+
+    Returns:
+    flask.Response: The same response.
+    """
+    response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    # Thumbnails load from video sites; send them only this server's origin, never the page path
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
+
+
 def _locked_page(error=None, status=401, next_path="/"):
     """The page asking another device for the access code; next_path is where to go after."""
     return render_template("locked.html", error=error, version=__version__,

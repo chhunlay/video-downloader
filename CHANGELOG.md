@@ -5,6 +5,22 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.3] - 2026-12-24
+### Security
+- Every response carries a strict **Content Security Policy**: the page
+  runs only its own script, with no inline scripts, `onclick=` handlers or
+  inline styles, connects only to this server, and can't be framed by
+  another site. Text from a video title could never run as code, even if
+  it got into the page as HTML. Also `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, a referrer policy and a permissions policy.
+- Tailwind is no longer loaded from its CDN, which ran someone else's
+  script with full access to the page. The same version (3.4.17) now
+  builds `app/static/tailwind.css`, served by the app. The page looks the same.
+
+### Changed
+- Buttons use `data-action` attributes and one click listener instead of
+  inline `onclick` handlers.
+
 ## [0.18.2] - 2026-12-24
 ### Security
 - Links to private or local addresses are refused: this Mac (`localhost`,
