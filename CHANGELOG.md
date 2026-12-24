@@ -5,6 +5,12 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.4] - 2026-12-24
+### Fixed
+- The Windows build (`build_windows.bat`) now bundles the `static` folder.
+  Without it the app's styles and script were missing from
+  `VideoDownloader.exe`.
+
 ## [0.18.3] - 2026-12-24
 ### Security
 - Every response carries a strict **Content Security Policy**: the page
