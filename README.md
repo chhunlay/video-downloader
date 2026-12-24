@@ -4,15 +4,16 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.17.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.18.6-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
 [![python-telegram-bot](https://img.shields.io/badge/python--telegram--bot-21.10-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-required-007808?logo=ffmpeg&logoColor=white)](https://ffmpeg.org/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/chhunlay/video-downloader/tests.yml?branch=main&label=tests)](https://github.com/chhunlay/video-downloader/actions/workflows/tests.yml)
 [![Last commit](https://img.shields.io/github/last-commit/chhunlay/video-downloader)](https://github.com/chhunlay/video-downloader/commits)
 
-[Features](#features) · [Setup](#setup) · [Web app](#running-the-web-app) · [Telegram bot](#running-the-telegram-bot) · [Sites](#supported-sites) · [Tests](#running-the-tests) · [Changelog](CHANGELOG.md)
+[Features](#features) · [Setup](#setup) · [Web app](#running-the-web-app) · [Telegram bot](#running-the-telegram-bot) · [Sites](#supported-sites) · [Security](#security) · [Tests](#running-the-tests) · [Docs](#documentation) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -84,6 +85,18 @@ python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+### Configuration
+
+Copy `app/.env.example` to `app/.env` and fill in what you use. The file is
+git-ignored: it holds secrets.
+
+| Setting | For | If left out |
+|---|---|---|
+| `ACCESS_CODE` | The code other devices enter (see [Access code](#access-code-for-other-devices)) | A random code is made and kept for you |
+| `TELEGRAM_BOT_TOKEN` | The Telegram bot, from @BotFather | The bot won't start |
+| `ALLOWED_USERS` | Telegram user IDs allowed to use the bot, comma-separated | Nobody can use the bot |
+| `FAST_MODE_MAX_HEIGHT` | Height of the bot's "Low" option | `480` |
 
 ## Running the web app
 
@@ -232,6 +245,21 @@ session cookies:
 The file is in `.gitignore`, so it never reaches GitHub. Use a spare
 account if you can: the cookies give full access to it.
 
+## Security
+
+The app is built to be safe to leave running at home:
+
+| | |
+|---|---|
+| **Other devices need a code** | Your phone unlocks once with a link; strangers on your Wi-Fi or the tunnel link get nothing |
+| **The bot is private** | Only your Telegram account can use it |
+| **No reaching your network** | Links to your router, this Mac or other private addresses are refused |
+| **No outside scripts** | A strict Content Security Policy; nothing loads from other servers |
+| **Checked packages** | Pinned versions, checked with `pip-audit` on every push |
+
+What each protection covers, what you need to do, the known limits, and how
+to report a problem privately: [SECURITY.md](SECURITY.md).
+
 ## Running the tests
 
 ```
@@ -242,9 +270,13 @@ python -m pytest
 
 The tests cover the download helpers (formats, trim, subtitles, batch
 links), the trim relay, the job store and its progress, the web app
-routes and the bot's text helpers. yt-dlp, ffmpeg and YouTube are faked
-(the relay tests use a fake server on localhost), so the whole suite
-runs offline in a few seconds.
+routes, the access code, the link check, security headers and the bot.
+yt-dlp, ffmpeg, YouTube and DNS are faked (the relay tests use a fake
+server on localhost), so the whole suite runs offline in a few seconds.
+GitHub Actions runs it, plus `pip-audit`, on every push.
+
+Check the packages for known vulnerabilities with
+`pip-audit -r requirements.txt`.
 
 
 ### Changing the page's styles
@@ -263,17 +295,30 @@ Own styles go in `static/style.css`. The page's security policy refuses
 inline scripts, `onclick=` attributes and `style=` attributes: use
 `data-action` for buttons (see the end of `static/script.js`) and classes
 for styles.
+
 ## Building a standalone Windows app
 
 See [`app/BUILD_WINDOWS.md`](app/BUILD_WINDOWS.md) for turning the web
 app into a single double-clickable `.exe` (`desktop_app.py` +
 PyInstaller) - no Python install needed on the machine that runs it.
 
+## Documentation
+
+| Document | For |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | How it's built: modules, a download step by step, where things are kept, settings, tests |
+| [docs/api.md](docs/api.md) | Every HTTP route, its fields and replies, and the job format |
+| [docs/decisions/](docs/decisions/) | Why the big choices were made |
+| [SECURITY.md](SECURITY.md) | Threats, protections, your part, known limits, reporting |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits and the checklist every change needs |
+
 ## Project layout
 
 ```
 app/
-  app.py                 Flask web app
+  app.py                 Flask web app: routes, jobs, access gate, security headers
+  access.py              Access code for other devices
+  linkcheck.py           Refuses links to private or local addresses
   jobs.py                Per-download jobs: one folder + job.json each, 24 h cleanup
   stats.py               Download counts under the page (web app + Telegram bot)
   version.py             App version shown in the page footer (matches CHANGELOG.md)
@@ -281,9 +326,11 @@ app/
   downloader.py          Shared yt-dlp/ffmpeg download + re-encode logic
   trim_relay.py          Local relay so trimmed YouTube downloads run at full speed
   desktop_app.py         pywebview wrapper for the Windows build
-  templates/index.html   Web app UI
-  static/                Web app script and styles
+  templates/             Web app page (index.html) and access code page (locked.html)
+  static/                Web app script and styles, including the built tailwind.css
+  tailwind.config.js     Builds static/tailwind.css (see Changing the page's styles)
   tests/                 pytest suite (run from app/)
+docs/                    Architecture, API, decision records, screenshots
 legacy/
   tiktok_downloader.py, youtube_downloader.py, youtube_downloader_v2.py
   Early standalone scripts, superseded by app/ - kept for reference.
