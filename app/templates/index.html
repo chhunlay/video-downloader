@@ -4,11 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Video Downloader</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- After style.css, the same order the Tailwind CDN script used, so utilities like .hidden win -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}">
 </head>
 <body class="min-h-screen flex items-center justify-center p-4 sm:p-6">
 
@@ -46,7 +47,7 @@
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
                     </svg>
-                    <button id="clearBtn" type="button" class="input-btn hidden" aria-label="Clear link" onclick="clearLink()">
+                    <button id="clearBtn" type="button" class="input-btn hidden" aria-label="Clear link" data-action="clearLink">
                         <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
                     </button>
                 </div>
@@ -54,7 +55,7 @@
             <p id="fetchingLabel" class="text-xs text-indigo-400 font-medium flex items-center gap-1.5">
                 <span>Fetching preview…</span>
             </p>
-            <button id="toBatch" type="button" class="mode-link" onclick="setMode('batch')">Paste several links or a playlist</button>
+            <button id="toBatch" type="button" class="mode-link" data-action="setMode" data-arg="batch">Paste several links or a playlist</button>
         </div>
 
         <!-- Batch links -->
@@ -64,7 +65,7 @@
                       autocomplete="off" autocorrect="off" spellcheck="false"
                       class="url-input w-full py-3 px-4 rounded-xl outline-none transition-all resize-y text-sm"></textarea>
             <p id="linkCount" class="text-xs text-muted mt-1">0 links (max 50)</p>
-            <button id="toSingle" type="button" class="mode-link" onclick="setMode('single')">Back to a single link</button>
+            <button id="toSingle" type="button" class="mode-link" data-action="setMode" data-arg="single">Back to a single link</button>
         </div>
 
         <!-- Error message -->
@@ -90,7 +91,7 @@
         <!-- Options and download buttons: after a preview (single) or once links are pasted (batch) -->
         <div id="actions" class="hidden fade-up mt-5">
 
-            <button id="optionsToggle" type="button" onclick="toggleOptions()" aria-expanded="false"
+            <button id="optionsToggle" type="button" data-action="toggleOptions" aria-expanded="false"
                     class="options-row w-full flex items-center gap-3 rounded-xl px-4">
                 <span class="text-sm font-semibold">Options</span>
                 <span id="optionsSummary" class="flex-1 min-w-0 text-right text-xs text-muted truncate">Full video · No subtitles</span>
@@ -115,7 +116,7 @@
                         <label for="subToggle" class="text-xs font-semibold text-muted">Subtitles <span class="font-normal text-faint">(video and TikTok)</span></label>
                         <!-- Off for every new video; on shows the language and how to add them -->
                         <button id="subToggle" type="button" role="switch" aria-checked="false"
-                                class="switch" onclick="setSubtitlesEnabled(!subtitlesEnabled)">
+                                class="switch" data-action="toggleSubtitles">
                             <span class="switch-knob"></span>
                         </button>
                     </div>
@@ -131,12 +132,12 @@
 
             <!-- Download Buttons -->
             <div id="downloadButtons" class="grid grid-cols-2 gap-2.5 mt-4">
-                <button id="videoBtn" onclick="handleVideoClick()"
+                <button id="videoBtn" data-action="handleVideoClick"
                         class="action-btn col-span-1 flex items-center justify-center gap-2 bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-indigo-500/20">
                     <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
                     <span id="videoBtnLabel">Video</span>
                 </button>
-                <button id="audioBtn" onclick="openPicker('audioPicker')"
+                <button id="audioBtn" data-action="openPicker" data-arg="audioPicker"
                         class="action-btn audio-btn col-span-1 flex items-center justify-center gap-2 font-semibold py-3 px-4 rounded-xl">
                     <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     Audio
@@ -153,11 +154,11 @@
                         Only low quality is available for this video right now (an active site restriction, not something this app controls).
                     </p>
                     <div class="grid grid-cols-3 gap-2 mt-2.5">
-                        <button onclick="closePickers()"
+                        <button data-action="closePickers"
                                 class="action-btn col-span-1 flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 text-muted font-semibold py-3 px-4 rounded-xl">
                             Cancel
                         </button>
-                        <button onclick="startDownload('video')"
+                        <button data-action="startDownload" data-arg="video"
                                 class="action-btn col-span-2 flex items-center justify-center gap-2 bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-indigo-500/20">
                             <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M5 20h14"/></svg>
                             Download
@@ -169,17 +170,17 @@
                 <div id="audioPicker" class="hidden col-span-2">
                     <label class="block mb-1.5 text-sm font-semibold text-muted">Audio quality</label>
                     <div id="audioCards" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <button type="button" class="res-card" data-value="128" onclick="selectAudioQuality('128')"><span class="res-card-label">128 kbps</span><span class="res-card-size">smaller</span></button>
-                        <button type="button" class="res-card" data-value="192" onclick="selectAudioQuality('192')"><span class="res-card-label">192 kbps</span><span class="res-card-size">standard</span></button>
-                        <button type="button" class="res-card selected" data-value="320" onclick="selectAudioQuality('320')"><span class="res-card-label">320 kbps</span><span class="res-card-size">best</span></button>
-                        <button type="button" class="res-card" data-value="m4a" onclick="selectAudioQuality('m4a')"><span class="res-card-label">M4A</span><span class="res-card-size">AAC</span></button>
+                        <button type="button" class="res-card" data-value="128" data-action="selectAudioQuality" data-arg="128"><span class="res-card-label">128 kbps</span><span class="res-card-size">smaller</span></button>
+                        <button type="button" class="res-card" data-value="192" data-action="selectAudioQuality" data-arg="192"><span class="res-card-label">192 kbps</span><span class="res-card-size">standard</span></button>
+                        <button type="button" class="res-card selected" data-value="320" data-action="selectAudioQuality" data-arg="320"><span class="res-card-label">320 kbps</span><span class="res-card-size">best</span></button>
+                        <button type="button" class="res-card" data-value="m4a" data-action="selectAudioQuality" data-arg="m4a"><span class="res-card-label">M4A</span><span class="res-card-size">AAC</span></button>
                     </div>
                     <div class="grid grid-cols-3 gap-2 mt-2.5">
-                        <button onclick="closePickers()"
+                        <button data-action="closePickers"
                                 class="action-btn col-span-1 flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 text-muted font-semibold py-3 px-4 rounded-xl">
                             Cancel
                         </button>
-                        <button onclick="startDownload('audio')"
+                        <button data-action="startDownload" data-arg="audio"
                                 class="action-btn col-span-2 flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-emerald-500/20">
                             <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M5 20h14"/></svg>
                             Download
@@ -188,7 +189,7 @@
                 </div>
 
                 <!-- Batch only; a single TikTok link uses the Video button -->
-                <button id="tiktokBtn" onclick="startDownload('tiktok')"
+                <button id="tiktokBtn" data-action="startDownload" data-arg="tiktok"
                         class="hidden action-btn col-span-2 flex items-center justify-center gap-2 bg-gradient-to-r from-pink-500 to-fuchsia-500 hover:from-pink-400 hover:to-fuchsia-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-pink-500/20">
                     <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
                     TikTok — No Watermark
@@ -207,7 +208,7 @@
                 </p>
                 <div class="flex items-center gap-1 shrink-0">
                     <p id="percentLabel" class="text-sm font-semibold text-indigo-400">0%</p>
-                    <button id="cancelBtn" type="button" class="cancel-btn hidden" onclick="cancelDownload()">Cancel</button>
+                    <button id="cancelBtn" type="button" class="cancel-btn hidden" data-action="cancelDownload">Cancel</button>
                 </div>
             </div>
             <div id="barTrack" class="progress-track w-full rounded-full h-2.5 overflow-hidden">
