@@ -12,6 +12,7 @@ import yt_dlp
 from PIL import Image
 from yt_dlp.postprocessor import PostProcessor
 
+from linkcheck import check_public_link
 from trim_relay import TrimRelay
 
 # Errors that often go away when the same request is made again seconds later:
@@ -216,7 +217,11 @@ def get_video_info(url):
 
     Returns:
     dict: yt-dlp's info dict (title, thumbnail, uploader, duration, formats, ...).
+
+    Raises:
+    linkcheck.BlockedLink: For links to private or local addresses.
     """
+    check_public_link(url)
     opts = {
         'quiet': True,
         'no_warnings': True,
@@ -1408,6 +1413,7 @@ def download_media(url, dtype, out_dir, progress_hook=None, resolution=None,
         when burn-in subtitles were asked for but none exist in that
         language or burning them failed.
     """
+    check_public_link(url)
     if is_tiktok(url) and "/photo/" in url.lower():
         raise ValueError(
             "This is a TikTok photo/slideshow post, not a video - that "

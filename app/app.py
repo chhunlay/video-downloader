@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory
 
 import access
+from linkcheck import BlockedLink, check_public_link
 
 from downloader import (
     AUDIO_QUALITIES,
@@ -121,6 +122,8 @@ def friendly_error(e, fallback=None):
     Returns:
     str: e.g. "This video is private".
     """
+    if isinstance(e, BlockedLink):
+        return str(e)
     message = str(e).lower()
     for hint, text in _FRIENDLY_ERRORS:
         if hint in message:
@@ -187,6 +190,7 @@ def parse_download_form(form):
     url = (form.get("url") or "").strip()
     if not url:
         raise ValueError("Paste a link first")
+    check_public_link(url)
 
     # The real length is unknown here; yt-dlp stops at the end of the video
     trim = validate_trim(
