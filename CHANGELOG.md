@@ -5,6 +5,17 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.2] - 2026-12-24
+### Security
+- Links to private or local addresses are refused: this Mac (`localhost`,
+  `127.0.0.1`), the home network (`192.168.x.x`, `10.x.x.x`), link-local and
+  cloud metadata addresses, including names that resolve to them and old
+  number forms like `2130706433`. Only `http://` and `https://` links are
+  accepted. Otherwise anyone allowed to send a link could make this Mac
+  fetch pages on your own network, such as the router's (SSRF). The check
+  runs in the downloader itself, so the web page, batches and the Telegram
+  bot are all covered.
+
 ## [0.18.1] - 2026-12-24
 ### Security
 - The Telegram bot is private: only the accounts in `ALLOWED_USERS`
