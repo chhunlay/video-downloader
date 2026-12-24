@@ -14,7 +14,11 @@ import time
 import zipfile
 
 import yt_dlp
-from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
+from urllib.parse import urlsplit
+
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory
+
+import access
 
 from downloader import (
     AUDIO_QUALITIES,
@@ -34,6 +38,8 @@ from jobs import FINAL_STATUSES, JobStore
 from version import __version__
 
 app = Flask(__name__)
+# Forms and JSON here are small; refuse anything bigger before reading it
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 
 # Working folder for downloads until the browser saves them (kept 24 h). Outside
 # the project so nothing piles up in it: the user cache on macOS, else temp.
@@ -44,6 +50,9 @@ DOWNLOAD_DIR = os.path.join(_CACHE_ROOT, "Video Downloader")
 store = JobStore(DOWNLOAD_DIR)
 
 STATS_FILE = stats.STATS_FILE
+
+# Other devices need this code; kept next to the stats so it survives restarts
+ACCESS_CODE = access.load_or_create_code(os.path.join(os.path.dirname(STATS_FILE), "access-code"))
 
 DTYPES = ("video", "audio", "tiktok")
 SUBTITLE_MODES = ("srt", "burn")
@@ -430,15 +439,104 @@ def run_job(worker, job_id, target):
             shutil.rmtree(store.folder(job_id), ignore_errors=True)
 
 
+def _locked_page(error=None, status=401, next_path="/"):
+    """The page asking another device for the access code; next_path is where to go after."""
+    return render_template("locked.html", error=error, version=__version__,
+                           next_path=access.safe_next(next_path)), status
+
+
+@app.before_request
+def require_access():
+    """
+    Keeps other devices out until they have the access code, and blocks other websites' requests.
+
+    This Mac needs no code. Another device (Wi-Fi or tunnel) gets the code
+    page until it opens the phone link (/?code=...) or types the code, which
+    sets a 30-day cookie. Static files stay open so the code page can load.
+
+    Returns:
+    Response/None: A refusal, a redirect after unlocking, or None to continue.
+    """
+    if access.is_this_mac(request):
+        # A web page on another site can make the browser post here (CSRF); only our own pages may
+        origin = request.headers.get("Origin")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and origin:
+            host = urlsplit(origin).hostname or ""
+            if host not in ("localhost", "127.0.0.1", "::1"):
+                return jsonify({"error": "Requests from other websites aren't allowed"}), 403
+        return None
+
+    if request.path.startswith("/static/") or request.endpoint == "unlock":
+        return None
+
+    code = request.args.get("code")
+    if code is not None and request.method == "GET":
+        key = access.client_key(request)
+        if access.is_blocked(key):
+            return _locked_page("Too many wrong codes. Wait 15 minutes, then try again.", 429)
+        if not access.code_matches(code, ACCESS_CODE):
+            access.record_failure(key)
+            return _locked_page("That code is wrong.")
+        # Redirect so the code doesn't stay in the address bar or history; keep a shared ?text=
+        response = redirect(access.without_code(request.path, request.args))
+        _set_unlock_cookie(response)
+        return response
+
+    if access.is_unlocked(request, ACCESS_CODE):
+        return None
+    if request.path == "/" and request.method == "GET":
+        return _locked_page(next_path=request.full_path.rstrip("?"))
+    return jsonify({"error": "Enter the access code first"}), 401
+
+
+def _set_unlock_cookie(response):
+    """Marks this device as let in for 30 days; the cookie holds a hash, never the code."""
+    secure = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"
+    response.set_cookie(access.COOKIE, access.cookie_value(ACCESS_CODE), max_age=access.COOKIE_DAYS * 86400,
+                        httponly=True, samesite="Strict", secure=secure)
+
+
+@app.route("/unlock", methods=["POST"])
+def unlock():
+    """
+    Checks the code typed into the code page.
+
+    Returns:
+    Response: A redirect to the app, the code page again (401), or 429 after too many wrong codes.
+    """
+    key = access.client_key(request)
+    if access.is_blocked(key):
+        return _locked_page("Too many wrong codes. Wait 15 minutes, then try again.", 429)
+    if not access.code_matches(request.form.get("code"), ACCESS_CODE):
+        access.record_failure(key)
+        return _locked_page("That code is wrong. Check it on the Mac and try again.")
+    response = redirect(access.safe_next(request.form.get("next")))
+    _set_unlock_cookie(response)
+    return response
+
+
 @app.route("/")
 def index():
     """
-    Serves the main page.
+    Serves the main page; on this Mac it also shows the link that lets a phone in.
 
     Returns:
     str: The rendered index.html, with the app version in the footer.
     """
-    return render_template("index.html", version=__version__)
+    phone_links = phone_links_for_this_mac() if access.is_this_mac(request) else []
+    return render_template("index.html", version=__version__, phone_links=phone_links)
+
+
+def phone_links_for_this_mac():
+    """
+    Links that let a phone on the same Wi-Fi in: by this Mac's name (keeps working on another
+    network) and by its current address (for phones that can't find .local names).
+
+    Returns:
+    list: Zero to two links, each with the access code.
+    """
+    hosts = [h for h in (access.local_hostname(), access.lan_address()) if h]
+    return [f"http://{h}:{PORT}/?code={ACCESS_CODE}" for h in hosts]
 
 
 @app.route("/download", methods=["POST"])
@@ -672,7 +770,11 @@ def main(argv=None):
     # `kill` (SIGTERM) normally skips finally blocks; turn it into a normal exit
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
+    for link in phone_links_for_this_mac():
+        print(f"On your phone (same Wi-Fi), open once: {link}")
     tunnel = start_tunnel() if args.tunnel else None
+    if tunnel:
+        print(f"For the public link, add ?code={ACCESS_CODE} to its address the first time")
     try:
         # 0.0.0.0 allows other devices on the LAN
         app.run(host="0.0.0.0", port=PORT, debug=False, use_reloader=False)
