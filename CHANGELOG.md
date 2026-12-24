@@ -5,6 +5,20 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.18.6] - 2026-12-24
+### Added
+- `SECURITY.md`: threats and what stops each one, your part, known limits,
+  and private reporting.
+- `CONTRIBUTING.md`: setup, branches, commits and the checklist for every change.
+- `docs/architecture.md`, `docs/api.md` and four decision records in
+  `docs/decisions/`.
+- GitHub Actions runs the tests and `pip-audit` on every push to `main` and
+  `staging`; Dependabot opens weekly update pull requests against `staging`.
+
+### Changed
+- README: Configuration, Security and Documentation sections, the current
+  project layout, and tests and version badges.
+
 ## [0.18.5] - 2026-12-24
 ### Security
 - Flask 3.1.2 → 3.1.3 and Pillow 12.2.0 → 13.0.0, fixing every known
