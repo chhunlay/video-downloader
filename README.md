@@ -188,6 +188,15 @@ javascript:location='http://localhost:5050/?url='+encodeURIComponent(location.hr
 4. Message your bot a YouTube or TikTok link. It'll show Low/HQ quality
    buttons, then send the video back once it's ready.
 
+**The bot is private.** Only the Telegram accounts in `ALLOWED_USERS` can
+use it, because anyone can find a bot by its name and every download uses
+your Mac. The first time, message the bot: it replies with your user ID.
+Put it in `app/.env` (several IDs separated by commas) and restart the bot:
+
+```
+ALLOWED_USERS=123456789
+```
+
 ## Supported sites
 
 Any site [yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
