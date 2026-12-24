@@ -27,6 +27,7 @@ from telegram.ext import (
 )
 
 import stats
+from linkcheck import BlockedLink, check_public_link
 from downloader import (
     download_media,
     download_percent,
@@ -220,6 +221,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "Send me a YouTube or TikTok link and I'll send the video back "
             "(TikTok links come back with the watermark removed)."
         )
+        return
+
+    try:
+        check_public_link(text)
+    except BlockedLink as e:
+        await update.message.reply_text(str(e))
         return
 
     dtype = pick_dtype(text)
