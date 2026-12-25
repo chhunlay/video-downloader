@@ -1,7 +1,7 @@
 """Flask web front-end for downloader.py."""
 
 import argparse
-import json
+import logging
 import os
 import re
 import shutil
@@ -16,7 +16,7 @@ import zipfile
 import yt_dlp
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory
 
 import access
 from linkcheck import BlockedLink, check_public_link
@@ -35,7 +35,7 @@ from downloader import (
     validate_trim,
 )
 import stats
-from jobs import FINAL_STATUSES, JobStore
+from jobs import JobStore
 from version import __version__
 
 app = Flask(__name__)
@@ -54,6 +54,15 @@ STATS_FILE = stats.STATS_FILE
 
 # Other devices need this code; kept next to the stats so it survives restarts
 ACCESS_CODE = access.load_or_create_code(os.path.join(os.path.dirname(STATS_FILE), "access-code"))
+
+
+def not_a_poll(record):
+    """Keeps the page's once-a-second progress checks out of the request log, unless one fails."""
+    message = record.getMessage()
+    return not ("POST /jobs/lookup" in message and '" 200 ' in message)
+
+
+logging.getLogger("werkzeug").addFilter(not_a_poll)
 
 DTYPES = ("video", "audio", "tiktok")
 SUBTITLE_MODES = ("srt", "burn")
@@ -615,33 +624,6 @@ def download_stats():
     Response: stats.summary() as JSON.
     """
     return jsonify(stats.summary(STATS_FILE))
-
-
-@app.route("/progress/<job_id>")
-def progress(job_id):
-    """
-    Streams one job's progress as server-sent events until it finishes.
-
-    Parameters:
-    job_id (str): The job id.
-
-    Returns:
-    Response: A text/event-stream response, or 404 for unknown jobs.
-    """
-    if store.get(job_id) is None:
-        abort(404)
-
-    def event_stream():
-        while True:
-            job = store.get(job_id)
-            if job is None:
-                break
-            yield f"data:{json.dumps(job.public())}\n\n"
-            if job.status in FINAL_STATUSES:
-                break
-            time.sleep(0.5)
-
-    return Response(event_stream(), mimetype="text/event-stream")
 
 
 @app.route("/files/<job_id>/<path:name>")
