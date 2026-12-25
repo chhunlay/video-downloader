@@ -161,16 +161,10 @@ body {
     background: var(--track-bg);
     border: 1px solid var(--track-border);
 }
-/* Indigo while downloading, green when done, red when failed */
 .progress-bar {
     background: #6366f1;
-    transition: width 0.3s ease, background-color 0.3s ease;
+    transition: width 0.3s ease;
 }
-.progress-done .progress-bar { background: #10b981; }
-.progress-failed .progress-bar { background: #f43f5e; }
-
-/* Live download details under the bar; fixed-width digits so the line doesn't jitter */
-.progress-detail { font-variant-numeric: tabular-nums; }
 
 /* Sliding bar while the download's size is still unknown */
 .progress-indeterminate .progress-bar {
@@ -232,17 +226,6 @@ html[data-theme="light"] .mode-link { color: #4f46e5; }
 .audio-btn:hover { background: rgba(16, 185, 129, 0.1); }
 html[data-theme="light"] .audio-btn { color: #047857; border-color: rgba(4, 120, 87, 0.5); }
 
-/* Cancel next to the progress percentage */
-.cancel-btn {
-    min-height: 2.75rem;
-    padding: 0 0.625rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    border-radius: 0.625rem;
-}
-.cancel-btn:hover { background: var(--track-bg); color: var(--text-main); }
-
 /* Options panel and its choice chips */
 .options-panel {
     background: var(--preview-bg);
@@ -268,7 +251,7 @@ select.url-input option {
     color: var(--text-main);
 }
 
-/* History */
+/* Download list */
 .history-row {
     background: var(--input-bg);
     border: 1px solid var(--input-border);
@@ -285,6 +268,48 @@ select.url-input option {
 .history-btn:hover {
     background: var(--track-bg);
     color: var(--text-main);
+}
+
+.history-btn:disabled { opacity: 0.5; }
+
+.download-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+.download-buttons {
+    display: flex;
+    gap: 0.375rem;
+    margin-left: auto;
+}
+.download-buttons:empty { display: none; }
+/* Fixed-width digits so the line doesn't jitter while numbers change */
+.download-meta {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.download-track {
+    height: 0.5rem;
+    margin: 0.5rem 0 0.25rem;
+}
+.download-failed { margin-top: 0.375rem; color: var(--text-muted); }
+.download-failed summary { cursor: pointer; }
+.download-failed li { margin-top: 0.25rem; overflow-wrap: anywhere; }
+
+/* Phones: finger-sized buttons, and a pair gets its own line so the title keeps its room */
+@media (max-width: 480px) {
+    .download-buttons .history-btn { flex: 1; min-height: 2.75rem; }
+    .download-buttons:has(:nth-child(2)) { width: 100%; }
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* Subtitles on/off switch */
