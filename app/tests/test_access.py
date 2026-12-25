@@ -176,11 +176,10 @@ def test_the_code_can_come_from_the_environment(tmp_path, monkeypatch):
     assert access.load_or_create_code(str(tmp_path / "access-code")) == "my-own-long-code"
 
 
-def test_this_mac_sees_the_phone_link(client, monkeypatch):
-    """Checks the Mac's page shows the link (by address when it has no name), and other devices never see it."""
-    monkeypatch.setattr(access, "lan_address", lambda: "192.168.0.107")
-    page = get(client, ip="127.0.0.1").data.decode()
-    assert f"http://192.168.0.107:5050/?code={CODE}" in page
+def test_the_page_never_shows_the_code(client, monkeypatch):
+    """Checks neither the Mac's page nor an unlocked phone's page contains the access code."""
+    monkeypatch.setattr(access, "local_hostname", lambda: "Tips-MacBook.local")
+    assert CODE not in get(client, ip="127.0.0.1").data.decode()
     get(client, f"/?code={CODE}")
     assert CODE not in get(client).data.decode()
 
@@ -208,10 +207,10 @@ def test_unlocking_never_redirects_to_another_site(client):
         assert response.headers["Location"] == "/", bad
 
 
-def test_the_link_uses_the_name_and_hides_the_address(client, monkeypatch):
-    """Checks the page shows only the .local link, never this Mac's network address."""
+def test_the_phone_link_uses_the_name_before_the_address(monkeypatch):
+    """Checks the terminal's phone link has the address only when the computer has no .local name."""
+    assert webapp.phone_link_for_this_mac() is None
     monkeypatch.setattr(access, "lan_address", lambda: "192.168.0.107")
+    assert webapp.phone_link_for_this_mac() == f"http://192.168.0.107:5050/?code={CODE}"
     monkeypatch.setattr(access, "local_hostname", lambda: "Tips-MacBook.local")
-    page = get(client, ip="127.0.0.1").data.decode()
-    assert f"http://Tips-MacBook.local:5050/?code={CODE}" in page
-    assert "192.168.0.107" not in page
+    assert webapp.phone_link_for_this_mac() == f"http://Tips-MacBook.local:5050/?code={CODE}"

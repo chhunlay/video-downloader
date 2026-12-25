@@ -5,6 +5,11 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.19.2] - 2026-12-25
+### Security
+- The phone link is no longer on the page, because the access code in it was
+  easy to leak in a screenshot. The terminal still shows it when the app starts.
+
 ## [0.19.1] - 2026-12-25
 ### Changed
 - The page and the terminal show one phone link, by the Mac's name, and no
