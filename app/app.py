@@ -568,21 +568,21 @@ def unlock():
 @app.route("/")
 def index():
     """
-    Serves the main page; on this Mac it also shows the link that lets a phone in.
+    Serves the main page.
 
     Returns:
     str: The rendered index.html, with the app version in the footer.
     """
-    phone_link = phone_link_for_this_mac() if access.is_this_mac(request) else None
-    return render_template("index.html", version=__version__, phone_link=phone_link)
+    return render_template("index.html", version=__version__)
 
 
 def phone_link_for_this_mac():
     """
-    The link that lets a phone on the same Wi-Fi in, by this Mac's name.
+    The link that lets a phone on the same Wi-Fi in, by this Mac's name. Printed in the
+    terminal only: on the page, the code in it ended up in screenshots.
 
     The network address is only used when the computer has no .local name
-    (e.g. Windows), so it normally never shows on the page or in the terminal.
+    (e.g. Windows), so it normally never shows.
 
     Returns:
     str/None: The link with the access code, or None when there's no name or network.
