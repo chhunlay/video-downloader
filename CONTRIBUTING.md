@@ -37,7 +37,7 @@ file, saying what changed in that file.
 - [ ] **Tests first** for any logic (`app/tests/`), including edge cases:
       empty, huge, malformed and repeated input, failures half-way, and
       requests from another device.
-- [ ] `python -m pytest` passes, and `pip-audit -r requirements.txt` shows
+- [ ] `python -m pytest` and `node --test tests/downloads.test.js` pass, and `pip-audit -r requirements.txt` shows
       nothing new.
 - [ ] **Checked for real:** run the app and try the change at phone and
       desktop width, light and dark, with a real short video.

@@ -23,5 +23,7 @@ jobs:
           cache-dependency-path: app/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      # Node.js comes with the runner
+      - run: node --test tests/downloads.test.js
       # Fail on known vulnerabilities; the Pillow ImageMath advisory has no fix and isn't used (SECURITY.md)
       - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940

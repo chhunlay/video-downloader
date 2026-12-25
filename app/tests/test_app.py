@@ -1,6 +1,7 @@
 """Tests for the Flask routes in app.py, with downloads faked out."""
 
 import json
+import logging
 import os
 import threading
 import time
@@ -255,44 +256,56 @@ def test_download_failure_sets_error(client, store, monkeypatch):
     assert job.error == "This video is unavailable"
 
 
-def read_events(response):
+def lookup(client, *ids):
     """
-    Parses a server-sent events body.
+    Asks for jobs the way the page follows its downloads.
 
     Parameters:
-    response (flask.Response): The /progress response.
+    client (flask.testing.FlaskClient): The test client.
+    *ids (str): Job ids.
 
     Returns:
-    list: The decoded event payloads.
+    dict: Each id's public fields, or None.
     """
-    body = response.get_data(as_text=True)
-    return [json.loads(line[5:]) for line in body.splitlines() if line.startswith("data:")]
+    return client.post("/jobs/lookup", json={"ids": list(ids)}).get_json()["jobs"]
 
 
-def test_progress_stream_for_job(client, store):
-    """Checks a finished job streams one event with its files, then ends."""
+def test_lookup_shows_finished_files_but_not_options(client, store):
+    """Checks a finished job reports its files and keeps its options private."""
     job = store.create("single", "video", {})
     store.update(job.id, status="done", percent=100, files=["clip.mp4"])
-    events = read_events(client.get(f"/progress/{job.id}"))
-    assert len(events) == 1
-    assert events[0]["files"] == ["clip.mp4"]
-    assert "options" not in events[0]
-
-
-def test_progress_unknown_job_404(client):
-    """Checks progress for an unknown job is a 404."""
-    assert client.get("/progress/" + "a" * 32).status_code == 404
+    found = lookup(client, job.id)[job.id]
+    assert found["files"] == ["clip.mp4"]
+    assert "options" not in found
 
 
 def test_two_jobs_progress_independent(client, store):
-    """Checks one job's progress never shows another job's state."""
+    """Checks one lookup reports several downloads, each with its own state."""
     a = store.create("single", "video", {})
     b = store.create("single", "video", {})
     store.update(a.id, status="error", percent=40, error="nope")
-    store.update(b.id, status="done", percent=100)
-    event = read_events(client.get(f"/progress/{a.id}"))[0]
-    assert event["percent"] == 40
-    assert event["id"] == a.id
+    store.update(b.id, status="downloading", percent=70)
+    found = lookup(client, a.id, b.id)
+    assert (found[a.id]["status"], found[a.id]["percent"]) == ("error", 40)
+    assert (found[b.id]["status"], found[b.id]["percent"]) == ("downloading", 70)
+
+
+def test_cancelled_job_is_gone_from_lookup(client, store):
+    """Checks a download cancelled in one tab reads as gone in another."""
+    job = store.create("single", "video", {})
+    assert client.delete(f"/jobs/{job.id}").status_code == 204
+    assert lookup(client, job.id) == {job.id: None}
+
+
+@pytest.mark.parametrize("line, kept", [
+    ('127.0.0.1 - - "POST /jobs/lookup HTTP/1.1" 200 -', False),
+    ('127.0.0.1 - - "POST /jobs/lookup HTTP/1.1" 401 -', True),
+    ('127.0.0.1 - - "POST /download HTTP/1.1" 200 -', True),
+])
+def test_progress_checks_stay_out_of_the_log(line, kept):
+    """Checks only successful progress checks are left out of the request log."""
+    record = logging.LogRecord("werkzeug", logging.INFO, "", 0, "%s", (line,), None)
+    assert webapp.not_a_poll(record) is kept
 
 
 def test_files_are_scoped_to_job(client, store, tmp_path):

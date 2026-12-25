@@ -1,7 +1,7 @@
 """Flask web front-end for downloader.py."""
 
 import argparse
-import json
+import logging
 import os
 import re
 import shutil
@@ -16,7 +16,7 @@ import zipfile
 import yt_dlp
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory
 
 import access
 from linkcheck import BlockedLink, check_public_link
@@ -35,7 +35,7 @@ from downloader import (
     validate_trim,
 )
 import stats
-from jobs import FINAL_STATUSES, JobStore
+from jobs import JobStore
 from version import __version__
 
 app = Flask(__name__)
@@ -54,6 +54,15 @@ STATS_FILE = stats.STATS_FILE
 
 # Other devices need this code; kept next to the stats so it survives restarts
 ACCESS_CODE = access.load_or_create_code(os.path.join(os.path.dirname(STATS_FILE), "access-code"))
+
+
+def not_a_poll(record):
+    """Keeps the page's once-a-second progress checks out of the request log, unless one fails."""
+    message = record.getMessage()
+    return not ("POST /jobs/lookup" in message and '" 200 ' in message)
+
+
+logging.getLogger("werkzeug").addFilter(not_a_poll)
 
 DTYPES = ("video", "audio", "tiktok")
 SUBTITLE_MODES = ("srt", "burn")
@@ -559,25 +568,27 @@ def unlock():
 @app.route("/")
 def index():
     """
-    Serves the main page; on this Mac it also shows the link that lets a phone in.
+    Serves the main page.
 
     Returns:
     str: The rendered index.html, with the app version in the footer.
     """
-    phone_links = phone_links_for_this_mac() if access.is_this_mac(request) else []
-    return render_template("index.html", version=__version__, phone_links=phone_links)
+    return render_template("index.html", version=__version__)
 
 
-def phone_links_for_this_mac():
+def phone_link_for_this_mac():
     """
-    Links that let a phone on the same Wi-Fi in: by this Mac's name (keeps working on another
-    network) and by its current address (for phones that can't find .local names).
+    The link that lets a phone on the same Wi-Fi in, by this Mac's name. Printed in the
+    terminal only: on the page, the code in it ended up in screenshots.
+
+    The network address is only used when the computer has no .local name
+    (e.g. Windows), so it normally never shows.
 
     Returns:
-    list: Zero to two links, each with the access code.
+    str/None: The link with the access code, or None when there's no name or network.
     """
-    hosts = [h for h in (access.local_hostname(), access.lan_address()) if h]
-    return [f"http://{h}:{PORT}/?code={ACCESS_CODE}" for h in hosts]
+    host = access.local_hostname() or access.lan_address()
+    return f"http://{host}:{PORT}/?code={ACCESS_CODE}" if host else None
 
 
 @app.route("/download", methods=["POST"])
@@ -615,33 +626,6 @@ def download_stats():
     Response: stats.summary() as JSON.
     """
     return jsonify(stats.summary(STATS_FILE))
-
-
-@app.route("/progress/<job_id>")
-def progress(job_id):
-    """
-    Streams one job's progress as server-sent events until it finishes.
-
-    Parameters:
-    job_id (str): The job id.
-
-    Returns:
-    Response: A text/event-stream response, or 404 for unknown jobs.
-    """
-    if store.get(job_id) is None:
-        abort(404)
-
-    def event_stream():
-        while True:
-            job = store.get(job_id)
-            if job is None:
-                break
-            yield f"data:{json.dumps(job.public())}\n\n"
-            if job.status in FINAL_STATUSES:
-                break
-            time.sleep(0.5)
-
-    return Response(event_stream(), mimetype="text/event-stream")
 
 
 @app.route("/files/<job_id>/<path:name>")
@@ -811,8 +795,9 @@ def main(argv=None):
     # `kill` (SIGTERM) normally skips finally blocks; turn it into a normal exit
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
-    for link in phone_links_for_this_mac():
-        print(f"On your phone (same Wi-Fi), open once: {link}")
+    phone_link = phone_link_for_this_mac()
+    if phone_link:
+        print(f"On your phone (same Wi-Fi), open once: {phone_link}")
     tunnel = start_tunnel() if args.tunnel else None
     if tunnel:
         print(f"For the public link, add ?code={ACCESS_CODE} to its address the first time")
