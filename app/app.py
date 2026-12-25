@@ -573,20 +573,22 @@ def index():
     Returns:
     str: The rendered index.html, with the app version in the footer.
     """
-    phone_links = phone_links_for_this_mac() if access.is_this_mac(request) else []
-    return render_template("index.html", version=__version__, phone_links=phone_links)
+    phone_link = phone_link_for_this_mac() if access.is_this_mac(request) else None
+    return render_template("index.html", version=__version__, phone_link=phone_link)
 
 
-def phone_links_for_this_mac():
+def phone_link_for_this_mac():
     """
-    Links that let a phone on the same Wi-Fi in: by this Mac's name (keeps working on another
-    network) and by its current address (for phones that can't find .local names).
+    The link that lets a phone on the same Wi-Fi in, by this Mac's name.
+
+    The network address is only used when the computer has no .local name
+    (e.g. Windows), so it normally never shows on the page or in the terminal.
 
     Returns:
-    list: Zero to two links, each with the access code.
+    str/None: The link with the access code, or None when there's no name or network.
     """
-    hosts = [h for h in (access.local_hostname(), access.lan_address()) if h]
-    return [f"http://{h}:{PORT}/?code={ACCESS_CODE}" for h in hosts]
+    host = access.local_hostname() or access.lan_address()
+    return f"http://{host}:{PORT}/?code={ACCESS_CODE}" if host else None
 
 
 @app.route("/download", methods=["POST"])
@@ -793,8 +795,9 @@ def main(argv=None):
     # `kill` (SIGTERM) normally skips finally blocks; turn it into a normal exit
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
-    for link in phone_links_for_this_mac():
-        print(f"On your phone (same Wi-Fi), open once: {link}")
+    phone_link = phone_link_for_this_mac()
+    if phone_link:
+        print(f"On your phone (same Wi-Fi), open once: {phone_link}")
     tunnel = start_tunnel() if args.tunnel else None
     if tunnel:
         print(f"For the public link, add ?code={ACCESS_CODE} to its address the first time")
