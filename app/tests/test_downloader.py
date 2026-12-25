@@ -135,6 +135,58 @@ def test_format_opts_video_best():
     assert "height" not in downloader._format_opts("video", None)["format"]
 
 
+def picked(resolution, *videos):
+    """
+    Runs yt-dlp's own format choice, offline, on made-up video streams plus one audio stream.
+
+    Parameters:
+    resolution (str/None): The chosen max height.
+    *videos (tuple): (id, codec, height, fps) of each video stream, optionally with extra fields.
+
+    Returns:
+    str: The id of the video stream that would be downloaded.
+    """
+    formats = [{"format_id": "audio", "url": "https://x/a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2"}]
+    for format_id, codec, height, fps, *extra in videos:
+        formats.append({"format_id": format_id, "url": f"https://x/{format_id}", "ext": "mp4", "vcodec": codec,
+                        "acodec": "none", "width": height * 16 // 9, "height": height, "fps": fps,
+                        **(extra[0] if extra else {})})
+    options = {"quiet": True, "no_warnings": True, "simulate": True, **downloader._format_opts("video", resolution)}
+    with downloader.yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.process_ie_result(
+            {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "formats": formats}, download=False)
+    return info["requested_formats"][0]["format_id"]
+
+
+H264, AV1 = "avc1.64002a", "av01.0.09M.08"
+
+
+def test_h264_is_picked_over_av1_at_the_same_quality():
+    """Checks the stream that needs no re-encode wins when resolution and frame rate are equal."""
+    assert picked("1080", ("h264", H264, 1080, 60), ("av1", AV1, 1080, 60)) == "h264"
+    assert picked("1080", ("av1", AV1, 1080, 60), ("h264", H264, 1080, 60)) == "h264"
+    # An HDR stream would need converting too
+    assert picked("1080", ("h264", H264, 1080, 60), ("hdr", AV1, 1080, 60, {"dynamic_range": "HDR10"})) == "h264"
+
+
+def test_h264_never_costs_resolution_or_frame_rate():
+    """Checks a sharper or smoother AV1 stream still wins, e.g. 4K, which YouTube has no H.264 for."""
+    assert picked(None, ("h264", H264, 1080, 60), ("av1", AV1, 2160, 60)) == "av1"
+    assert picked("1080", ("h264", H264, 720, 60), ("av1", AV1, 1080, 60)) == "av1"
+    assert picked("1080", ("h264", H264, 1080, 30), ("av1", AV1, 1080, 60)) == "av1"
+
+
+def test_direct_files_win_over_streamed_ones():
+    """Checks 4K takes YouTube's direct AV1 file, not the HLS VP9 one: trims need it, and HLS has no size."""
+    hls = {"protocol": "m3u8_native"}
+    assert picked(None, ("direct", AV1, 2160, 60), ("hls", "vp09.00.51.08", 2160, 60, hls)) == "direct"
+
+
+def test_the_chosen_resolution_is_still_the_limit():
+    """Checks an H.264 stream above the chosen height isn't picked."""
+    assert picked("720", ("h264", H264, 1080, 60), ("av1", AV1, 720, 60)) == "av1"
+
+
 # ---------- Titles ----------
 
 @pytest.mark.parametrize("title, expected", [
