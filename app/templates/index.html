@@ -198,36 +198,17 @@
             <p id="tiktokNote" class="hidden text-xs text-muted text-center mt-2">TikTok videos download without the watermark</p>
         </div>
 
-        <!-- Progress Card -->
-        <div id="progressCard" class="hidden fade-up mt-5">
-            <div class="flex items-center justify-between mb-2 gap-3">
-                <p class="text-sm font-medium text-muted flex items-center gap-1.5 min-w-0">
-                    <span id="statusIcon" class="shrink-0"></span>
-                    <span id="status" class="truncate">Starting…</span>
-                    <span id="batchCounter" class="hidden shrink-0 text-faint"></span>
-                </p>
-                <div class="flex items-center gap-1 shrink-0">
-                    <p id="percentLabel" class="text-sm font-semibold text-indigo-400">0%</p>
-                    <button id="cancelBtn" type="button" class="cancel-btn hidden" data-action="cancelDownload">Cancel</button>
-                </div>
-            </div>
-            <div id="barTrack" class="progress-track w-full rounded-full h-2.5 overflow-hidden">
-                <div id="bar" class="progress-bar h-full rounded-full w-0"></div>
-            </div>
-            <!-- "38 MB of 120 MB · 4.2 MB/s · 0:35 left" while downloading -->
-            <p id="progressDetail" class="hidden progress-detail mt-2 text-xs text-muted"></p>
-            <ul id="failedItems" class="hidden mt-3 space-y-1 text-xs text-rose-400"></ul>
-        </div>
-
     </div>
 
-    <!-- History: remembered in this browser only -->
+    <!-- Running and past downloads: remembered in this browser only -->
     <div id="historySection" class="hidden glass-card rounded-3xl shadow-2xl shadow-black/40 p-6 mt-5">
         <div class="flex items-baseline justify-between mb-3">
-            <h3 class="text-sm font-bold">Recent downloads</h3>
+            <h3 class="text-sm font-bold">Downloads</h3>
             <p class="text-xs text-faint">Files are kept for 24 hours.</p>
         </div>
         <ul id="historyList" class="space-y-2"></ul>
+        <!-- Tells screen readers when a download ends -->
+        <p id="downloadAnnouncer" class="visually-hidden" role="status"></p>
         <button id="historyMore" type="button" class="hidden history-btn w-full mt-2"></button>
     </div>
 
@@ -240,6 +221,7 @@
     <p class="text-center text-xs text-faint mt-2">For personal use only · Respect creators' rights · v{{ version }}</p>
 </div>
 
+<script src="{{ url_for('static', filename='downloads.js') }}"></script>
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>
