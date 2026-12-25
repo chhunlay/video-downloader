@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.19.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.19.2-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -144,9 +144,8 @@ through your Mac, see your downloads or delete them.
 - The code is made the first time the app starts and kept in
   `~/Library/Application Support/Video Downloader/access-code`. To choose
   your own, set `ACCESS_CODE=` in `app/.env`.
-- **Easiest:** the bottom of the page on the Mac, and the terminal, show a
-  phone link with the code in it. Open it once on the phone; it stays
-  unlocked for 30 days. For the public link, add `?code=<the code>` to its
+- **Easiest:** when the app starts, the terminal shows a phone link with the
+  code in it. Open it once on the phone; it stays unlocked for 30 days. For the public link, add `?code=<the code>` to its
   address the first time.
 - Or type the code on the page that asks for it. After 10 wrong codes a
   device has to wait 15 minutes.
