@@ -213,10 +213,10 @@
     </div>
 
     <p id="statsLine" class="hidden text-center text-xs text-muted mt-5"></p>
-    {% if phone_links %}
-    <!-- Only shown on this Mac: other devices need the code in these links -->
-    <p class="text-center text-xs text-faint mt-4">On your phone (same Wi-Fi), open one of these once:
-        {% for link in phone_links %}<br><a class="underline break-all" href="{{ link }}">{{ link }}</a>{% endfor %}</p>
+    {% if phone_link %}
+    <!-- Only shown on this Mac: other devices need the code in this link -->
+    <p class="text-center text-xs text-faint mt-4">On your phone (same Wi-Fi), open this once:
+        <br><a class="underline break-all" href="{{ phone_link }}">{{ phone_link }}</a></p>
     {% endif %}
     <p class="text-center text-xs text-faint mt-2">For personal use only · Respect creators' rights · v{{ version }}</p>
 </div>

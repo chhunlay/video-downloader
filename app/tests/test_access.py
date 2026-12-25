@@ -177,7 +177,7 @@ def test_the_code_can_come_from_the_environment(tmp_path, monkeypatch):
 
 
 def test_this_mac_sees_the_phone_link(client, monkeypatch):
-    """Checks the page on the Mac shows the link with the code, and other devices never see it."""
+    """Checks the Mac's page shows the link (by address when it has no name), and other devices never see it."""
     monkeypatch.setattr(access, "lan_address", lambda: "192.168.0.107")
     page = get(client, ip="127.0.0.1").data.decode()
     assert f"http://192.168.0.107:5050/?code={CODE}" in page
@@ -208,9 +208,10 @@ def test_unlocking_never_redirects_to_another_site(client):
         assert response.headers["Location"] == "/", bad
 
 
-def test_this_mac_also_sees_a_link_by_name(client, monkeypatch):
-    """Checks the Mac shows the .local link too, which keeps working when the Wi-Fi address changes."""
+def test_the_link_uses_the_name_and_hides_the_address(client, monkeypatch):
+    """Checks the page shows only the .local link, never this Mac's network address."""
     monkeypatch.setattr(access, "lan_address", lambda: "192.168.0.107")
     monkeypatch.setattr(access, "local_hostname", lambda: "Tips-MacBook.local")
     page = get(client, ip="127.0.0.1").data.decode()
     assert f"http://Tips-MacBook.local:5050/?code={CODE}" in page
+    assert "192.168.0.107" not in page

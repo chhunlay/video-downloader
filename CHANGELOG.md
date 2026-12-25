@@ -5,6 +5,12 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.19.1] - 2026-12-25
+### Changed
+- The page and the terminal show one phone link, by the Mac's name, and no
+  longer show its IP address. The address is used only on computers without a
+  `.local` name.
+
 ## [0.19.0] - 2026-12-25
 ### Added
 - **Download list:** every download has its own row with its progress and a
