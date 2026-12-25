@@ -21,7 +21,7 @@ The routes the page (`app/static/script.js`) uses. They're served by
 
 | Method | Path | Does |
 |---|---|---|
-| `GET` | `/` | The page. `?url=<link>` or `?text=<shared text>` loads a preview straight away. On this Mac, it also shows the phone link. |
+| `GET` | `/` | The page. `?url=<link>` or `?text=<shared text>` loads a preview straight away. |
 | `POST` | `/unlock` | Form `code`, optional `next` (a path on this app). `302` to `next` on success; the code page with `401`, or `429` after 10 wrong codes in 15 minutes. |
 | `POST` | `/info` | Form `url`. The preview: see below. |
 | `POST` | `/download` | Starts a download. `200 {"job_id"}`, `400 {"error"}` for bad input, `503` when the disk has under 2 GB free. |
