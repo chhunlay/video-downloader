@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.18.6-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.19.0-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -54,18 +54,22 @@ Web app:
   `.srt` next to the video or burn it into the picture (Khmer included).
 - **Batch / playlist** - paste up to 50 links, or a playlist link, and
   get them back as one `.zip`. Links that fail are skipped and listed.
-- **Live progress** - one bar for the whole download (video and audio
-  together, then merging and re-encoding), with the size, speed and time
-  left underneath: `38 MB of 120 MB · 4.2 MB/s · 0:35 left`.
+- **Download list** - start several downloads without waiting: each has its
+  own row with a progress bar, size, speed and time left
+  (`38 MB of 120 MB · 4.2 MB/s · 0:35 left`) and a **Cancel** button. Two run
+  at once and the rest wait. Failed ones have **Retry**.
+- **Nothing gets lost** - refresh the page, let the phone sleep or lose the
+  Wi-Fi: the list catches up and saves what finished meanwhile.
 - **Many sites** - YouTube and TikTok, plus Facebook, Instagram, X,
   SoundCloud, Dailymotion, the Internet Archive and more (see
   [Supported sites](#supported-sites)). The preview names the site.
 - **Send from your phone** - open the page as `/?url=<link>` and the
   preview loads by itself, so a Share shortcut on iPhone or Android (or a
   browser bookmark) can send a video straight to it.
-- **Recent downloads** - each browser keeps its own history, so you can
-  save a file again or delete it. The newest 5 are shown, with a
-  **Show N more** button for the rest. The server keeps its copy for 24 hours.
+- **Past downloads** - stay in the same list, remembered by each browser
+  (with their links, for Retry), so you can save a file again or delete it.
+  The newest 5 finished ones are shown, with a **Show N more** button for the
+  rest. The server keeps its copy for 24 hours.
 - **Download counts** - under the page: `128 downloads · 4.2 GB ·
   14 this week · 70% video, 30% audio · YouTube most used` ("No downloads
   yet" before the first one). Telegram bot downloads count too.
@@ -266,6 +270,7 @@ to report a problem privately: [SECURITY.md](SECURITY.md).
 cd app
 pip install -r requirements-dev.txt
 python -m pytest
+node --test tests/downloads.test.js    # the download list's rules (needs Node.js)
 ```
 
 The tests cover the download helpers (formats, trim, subtitles, batch

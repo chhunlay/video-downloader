@@ -25,8 +25,7 @@ The routes the page (`app/static/script.js`) uses. They're served by
 | `POST` | `/unlock` | Form `code`, optional `next` (a path on this app). `302` to `next` on success; the code page with `401`, or `429` after 10 wrong codes in 15 minutes. |
 | `POST` | `/info` | Form `url`. The preview: see below. |
 | `POST` | `/download` | Starts a download. `200 {"job_id"}`, `400 {"error"}` for bad input, `503` when the disk has under 2 GB free. |
-| `GET` | `/progress/<job_id>` | Server-sent events: one `data:<job JSON>` every 0.5 s until the job ends. `404` for an unknown job. |
-| `POST` | `/jobs/lookup` | JSON `{"ids": [...]}`, at most 100. `{"jobs": {id: job or null}}`. |
+| `POST` | `/jobs/lookup` | JSON `{"ids": [...]}`, at most 100. `{"jobs": {id: job or null}}`; `null` means deleted or expired. The page sends its unfinished ids every second. |
 | `DELETE` | `/jobs/<job_id>` | Deletes a job and its files. `204`, or `404`. |
 | `GET` | `/files/<job_id>/<name>` | Sends one of the job's files as a download. `404` for unknown jobs or names. |
 | `GET` | `/stats` | `{"total", "this_week", "video_percent", "audio_percent", "top_site", "total_bytes"}` |

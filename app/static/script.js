@@ -15,8 +15,6 @@ function postForm(path, fields) {
 
 const SVG_ATTRS = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 const ICON_PATHS = {
-    check: '<path d="m5 12 5 5 9-10"/>',
-    x: '<path d="M6 6l12 12M18 6 6 18"/>',
     video: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/>',
     audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     tiktok: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
@@ -81,7 +79,7 @@ function showError(message) {
 }
 
 function hideResults() {
-    setHidden(['videoInfo', 'errorMessage', 'progressCard', 'failedItems'], true);
+    setHidden(['videoInfo', 'errorMessage'], true);
     previewOk = false;
     updateActions();
 }
@@ -248,12 +246,6 @@ function renderResolutions(resolutions, limitedNote) {
     $('resolutionLimitedNote').classList.toggle('hidden', !limitedNote || !(resolutions.length <= 1 || maxRes < 480));
 }
 
-function formatDuration(seconds) {
-    const s = Math.round(seconds);
-    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(s % 60).padStart(2, '0');
-    return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
-}
-
 // Landscape fills the width; portrait (TikTok, Shorts) is capped in height and centered
 const PORTRAIT_MAX_HEIGHT = 320;
 
@@ -352,136 +344,11 @@ function selectAudioQuality(value) {
 }
 
 // ---------- Download ----------
-const STATUS_LABELS = {
-    queued: 'Starting…',
-    downloading: 'Downloading',
-    processing: 'Processing',
-    optimizing: 'Optimizing for social media',
-    zipping: 'Zipping',
-    done: 'Downloaded',
-    error: 'Failed',
-    interrupted: 'Interrupted',
-};
-let activeSource = null;
-let activeJobId = null;
+const START_GUARD_MS = 1000;
+const recentStarts = new Set();  // a double click must not download twice
 
-function saveJobFiles(job) {
-    // Off-DOM links start the browser downloads; spaced out so browsers allow several
-    job.files.forEach((name, i) => setTimeout(() => {
-        const link = document.createElement('a');
-        link.href = `/files/${job.id}/${encodeURIComponent(name)}`;
-        link.download = name;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-    }, i * 600));
-}
-
-// ---------- Progress details ----------
-function formatBytes(bytes) {
-    const units = ['KB', 'MB', 'GB'];
-    let value = bytes / 1024, unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-        value /= 1024;
-        unit++;
-    }
-    return `${value < 10 && unit ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-}
-
-// "38 MB of 120 MB · 4.2 MB/s · 0:35 left"; unknown parts are left out
-function progressDetail(job) {
-    if (job.status !== 'downloading' || !job.downloaded_bytes) return '';
-    const parts = [job.total_bytes
-        ? `${formatBytes(job.downloaded_bytes)} of ${formatBytes(job.total_bytes)}`
-        : formatBytes(job.downloaded_bytes)];
-    if (job.speed) parts.push(`${formatBytes(job.speed)}/s`);
-    if (job.eta != null && job.speed) parts.push(`${formatDuration(job.eta)} left`);
-    return parts.join(' · ');
-}
-
-function showProgress(job) {
-    const finished = job.status === 'done';
-    const failed = job.status === 'error' || job.status === 'interrupted';
-    const sizeUnknown = job.status === 'downloading' && !job.percent && !job.total_bytes;
-    $('barTrack').classList.toggle('progress-indeterminate', sizeUnknown);
-    $('barTrack').classList.toggle('progress-done', finished);
-    $('barTrack').classList.toggle('progress-failed', failed);
-    $('bar').style.width = job.percent + '%';
-    $('percentLabel').innerText = sizeUnknown ? '' : job.percent + '%';
-    $('percentLabel').className = 'text-sm font-semibold '
-        + (finished ? 'text-emerald-400' : failed ? 'text-rose-400' : 'text-indigo-400');
-
-    const detail = progressDetail(job);
-    $('progressDetail').textContent = detail;
-    $('progressDetail').classList.toggle('hidden', !detail);
-    $('statusIcon').innerHTML = finished ? icon('check') : failed ? icon('x') : '';
-    $('statusIcon').className = 'shrink-0 ' + (finished ? 'text-emerald-400' : failed ? 'text-rose-400' : '');
-
-    let text = STATUS_LABELS[job.status] || job.status;
-    if (finished && job.saved_locally) text = 'Saved to Downloads';
-    if (failed && job.error) text += ': ' + job.error;
-    if (finished && job.failed_items.length) text += ` · ${job.failed_items.length} skipped`;
-    $('status').textContent = text;
-    $('status').title = text;
-
-    $('cancelBtn').classList.toggle('hidden', finished || failed);
-
-    const showCounter = job.kind === 'batch' && !finished && !failed;
-    $('batchCounter').classList.toggle('hidden', !showCounter);
-    $('batchCounter').textContent = `${job.item_index + 1} / ${job.item_count}`;
-
-    $('failedItems').classList.toggle('hidden', job.failed_items.length === 0);
-    $('failedItems').replaceChildren(...job.failed_items.map(item => {
-        const li = document.createElement('li');
-        li.textContent = `${item.url} — ${item.error}`;
-        li.className = 'truncate';
-        li.title = li.textContent;
-        return li;
-    }));
-}
-
-// Deleting a running job stops it on the server and frees its files
-async function cancelDownload() {
-    if (!activeJobId) return;
-    const jobId = activeJobId;
-    activeJobId = null;
-    if (activeSource) activeSource.close();
-    $('cancelBtn').classList.add('hidden');
-    $('statusIcon').innerHTML = icon('x');
-    $('statusIcon').className = 'shrink-0 text-muted';
-    $('status').textContent = 'Cancelled';
-    $('barTrack').classList.remove('progress-indeterminate');
-    $('progressDetail').classList.add('hidden');
-    try { await fetch(`/jobs/${jobId}`, {method: 'DELETE'}); } catch (e) {}
-    removeFromHistory(jobId);
-}
-
-function trackJob(jobId) {
-    if (activeSource) activeSource.close();
-    const evt = new EventSource(`/progress/${jobId}`);
-    activeSource = evt;
-    activeJobId = jobId;
-
-    evt.onmessage = e => {
-        const job = JSON.parse(e.data);
-        showProgress(job);
-
-        // Jobs from 0.10.0 already put their files in ~/Downloads, so only the rest are saved here
-        if (job.status === 'done' && !job.saved_locally) {
-            evt.close();
-            saveJobFiles(job);
-        }
-        if (job.status === 'done' || job.status === 'error' || job.status === 'interrupted') {
-            evt.close();
-            activeJobId = null;
-            refreshHistory();
-            loadStats();
-        }
-    };
-    evt.onerror = () => evt.close();
-}
-
-async function startDownload(dtype) {
+// The form as /download expects it; kept with the entry so Retry can send it again
+function downloadFields(dtype) {
     const fields = {
         mode,
         type: dtype,
@@ -500,47 +367,97 @@ async function startDownload(dtype) {
             fields.sub_mode = subMode;
         }
     }
+    return fields;
+}
 
-    setHidden(['errorMessage'], true);
-    $('progressCard').classList.remove('hidden');
-    showProgress({status: 'queued', percent: 0, kind: mode, item_index: 0, item_count: 1, failed_items: []});
-    $('cancelBtn').classList.add('hidden');  // nothing to cancel until the server has a job
-
+/**
+ * Asks the server to start a download.
+ * Returns the job id; throws an Error with a message for the page.
+ */
+async function requestDownload(fields) {
     let response, data;
     try {
-        response = await postForm("/download", fields);
+        response = await postForm('/download', fields);
         data = await response.json();
     } catch (err) {
-        $('progressCard').classList.add('hidden');
-        showError('Could not reach the server');
-        return;
+        throw new Error('Could not reach the server');
     }
-    if (!response.ok) {
-        $('progressCard').classList.add('hidden');
-        showError(data.error || 'Could not start the download');
-        return;
-    }
+    if (!response.ok) throw new Error(data.error || 'Could not start the download');
+    return data.job_id;
+}
 
-    closePickers();
-    addToHistory({
-        id: data.job_id,
+async function startDownload(dtype) {
+    const fields = downloadFields(dtype);
+    const key = JSON.stringify(fields);
+    if (recentStarts.has(key)) return;
+    recentStarts.add(key);
+
+    // Reading a playlist can take a while, so a row shows up before the server answers
+    const entry = {
+        id: `starting-${Date.now()}`,
         title: mode === 'batch' ? '' : previewTitle,
         dtype,
         kind: mode,
         created: Date.now(),
-    });
-    refreshHistory();
-    trackJob(data.job_id);
+        fields,
+    };
+    startingEntries.unshift(entry);
+    downloadJobs[entry.id] = newJob('starting');
+    setHidden(['errorMessage'], true);
+    closePickers();
+    renderDownloads();
+
+    try {
+        const id = await requestDownload(fields);
+        downloadJobs[id] = newJob('queued');
+        saveEntries([{...entry, id, autosave: true}, ...loadEntries()]);
+    } catch (err) {
+        showError(err.message);
+    } finally {
+        startingEntries = startingEntries.filter(e => e !== entry);
+        delete downloadJobs[entry.id];
+        setTimeout(() => recentStarts.delete(key), START_GUARD_MS);
+    }
+    renderDownloads();
+    schedulePoll(0);
 }
 
-// ---------- History (this browser only) ----------
+let nextSaveAt = 0;
+
+// Off-DOM links start the browser downloads; spaced out, across every row, so browsers allow several
+function saveJobFiles(id, files) {
+    files.forEach(name => {
+        const at = Math.max(Date.now(), nextSaveAt);
+        nextSaveAt = at + 600;
+        setTimeout(() => {
+            const link = document.createElement('a');
+            link.href = `/files/${id}/${encodeURIComponent(name)}`;
+            link.download = name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }, at - Date.now());
+    });
+}
+
+// ---------- Download list (remembered in this browser only) ----------
 const HISTORY_KEY = 'video-downloader-history';
 const HISTORY_LIMIT = 50;
-const HISTORY_SHOWN = 5;  // rows shown before "Show N more"
-let historyJobs = {};  // id -> job fields from the server, or null when expired
-let historyExpanded = false;
+const HISTORY_SHOWN = 5;  // finished rows shown before "Show N more"
+const POLL_MS = 1000;
+const POLL_RETRY_MS = 3000;
+let downloadJobs = {};  // id -> job fields from the server, null when expired, missing when unknown
+let startingEntries = [];  // sent to the server, no job id yet
+let listExpanded = false;
+let connectionLost = false;
+const rowMessages = {};  // id -> why its last button press failed
+const rows = {};  // id -> the row's elements, updated in place so bars glide and focus stays
 
-function loadHistory() {
+function newJob(status) {
+    return {status, percent: 0, files: [], failed_items: [], item_index: 0, item_count: 1};
+}
+
+function loadEntries() {
     try {
         const list = JSON.parse(localStorage.getItem(HISTORY_KEY));
         return Array.isArray(list) ? list : [];
@@ -549,18 +466,15 @@ function loadHistory() {
     }
 }
 
-function saveHistory(list) {
+function saveEntries(list) {
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_LIMIT))); } catch (e) {}
 }
 
-function addToHistory(entry) {
-    saveHistory([entry, ...loadHistory().filter(e => e.id !== entry.id)]);
-}
-
-function removeFromHistory(id) {
-    saveHistory(loadHistory().filter(e => e.id !== id));
-    delete historyJobs[id];
-    renderHistory();
+function removeEntry(id) {
+    saveEntries(loadEntries().filter(e => e.id !== id));
+    delete downloadJobs[id];
+    delete rowMessages[id];
+    renderDownloads();
 }
 
 function relativeTime(ms) {
@@ -572,81 +486,219 @@ function relativeTime(ms) {
     return new Date(ms).toLocaleDateString();
 }
 
-function historyButton(label, className, onClick) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.className = `history-btn ${className}`;
-    button.addEventListener('click', onClick);
-    return button;
+function titleOf(entry) {
+    const job = downloadJobs[entry.id];
+    if (entry.kind === 'batch') return (job && job.title) || 'Batch';
+    return entry.title || (job && job.title) || 'Download';
 }
 
-function renderHistory() {
-    const entries = loadHistory();
+// Deleting a running job stops it on the server and frees its files
+async function deleteDownload(entry) {
+    let response = null;
+    try { response = await fetch(`/jobs/${entry.id}`, {method: 'DELETE'}); } catch (e) {}
+    // 404: the server already dropped it. Any other failure keeps the row, as the job still exists.
+    if (response && (response.ok || response.status === 404)) {
+        removeEntry(entry.id);
+    } else {
+        rowMessages[entry.id] = 'Could not reach the server, try again';
+        renderDownloads();
+    }
+}
+
+async function retryDownload(entry) {
+    const failedJob = downloadJobs[entry.id];
+    delete rowMessages[entry.id];
+    downloadJobs[entry.id] = newJob('starting');
+    renderDownloads();
+    try {
+        const id = await requestDownload(entry.fields);
+        downloadJobs[id] = newJob('queued');
+        const fresh = {...entry, id, created: Date.now(), autosave: true};
+        saveEntries([fresh, ...loadEntries().filter(e => e.id !== entry.id)]);
+        delete downloadJobs[entry.id];
+        fetch(`/jobs/${entry.id}`, {method: 'DELETE'}).catch(() => {});  // the failed try's leftovers
+    } catch (err) {
+        downloadJobs[entry.id] = failedJob;
+        rowMessages[entry.id] = err.message;
+    }
+    renderDownloads();
+    schedulePoll(0);
+}
+
+const ROW_BUTTONS = {
+    cancel: ['Cancel', deleteDownload],
+    retry: ['Retry', retryDownload],
+    save: ['Save again', entry => saveJobFiles(entry.id, downloadJobs[entry.id].files)],
+    delete: ['Delete', deleteDownload],
+    remove: ['Remove', entry => removeEntry(entry.id)],
+};
+
+function element(tag, className, ...children) {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.append(...children);
+    return el;
+}
+
+function createRow(entry) {
+    const iconBox = element('span', 'shrink-0 text-muted');
+    iconBox.innerHTML = icon(entry.kind === 'batch' ? 'batch' : entry.dtype);
+    const title = element('p', 'text-sm font-medium truncate');
+    const meta = element('p', 'download-meta text-xs text-faint');
+    const buttons = element('div', 'download-buttons');
+    const bar = element('div', 'progress-bar h-full rounded-full');
+    const track = element('div', 'progress-track download-track w-full rounded-full overflow-hidden', bar);
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    const failedSummary = element('summary', '');
+    const failedList = element('ul', '');
+    const failed = element('details', 'download-failed text-xs', failedSummary, failedList);
+    const li = element('li', 'history-row rounded-xl px-3 py-2',
+        element('div', 'download-main', iconBox, element('div', 'min-w-0 flex-1', title, meta), buttons),
+        track, failed);
+    return {li, title, meta, buttons, bar, track, failed, failedSummary, failedList, actions: null, failedCount: 0};
+}
+
+function updateRow(row, entry) {
+    const job = downloadJobs[entry.id];
+    const running = isRunning(job);
+    const title = titleOf(entry);
+    row.li.classList.toggle('opacity-50', job === null);
+    row.title.textContent = row.title.title = title;
+
+    const state = running && connectionLost ? 'Reconnecting…' : describeDownload(job, entry);
+    row.meta.textContent = row.meta.title = [
+        !running && relativeTime(entry.created), state, rowMessages[entry.id],
+    ].filter(Boolean).join(' · ');
+
+    // A sliding bar while there's no real percentage to show
+    const sizeUnknown = running && !job.percent && !job.total_bytes && job.status === 'downloading';
+    row.track.classList.toggle('hidden', !running);
+    row.track.classList.toggle('progress-indeterminate', sizeUnknown);
+    row.track.setAttribute('aria-label', title);
+    if (running && !sizeUnknown) row.track.setAttribute('aria-valuenow', job.percent);
+    else row.track.removeAttribute('aria-valuenow');
+    row.bar.style.width = (running ? job.percent : 0) + '%';
+
+    const actions = rowActions(entry, job);
+    if (actions.join() !== row.actions) {
+        row.actions = actions.join();
+        row.buttons.replaceChildren(...actions.map(name => {
+            const [label, onClick] = ROW_BUTTONS[name];
+            const button = element('button', 'history-btn', label);
+            button.type = 'button';
+            button.setAttribute('aria-label', `${label}: ${title}`);
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+                await onClick(entry);
+                button.disabled = false;
+                // Its row may be gone or have new buttons; keyboard users continue from the list
+                if (!button.isConnected && document.activeElement === document.body) {
+                    ($('historyList').querySelector('button') || $('url')).focus();
+                }
+            });
+            return button;
+        }));
+    }
+
+    const failedItems = (job && job.failed_items) || [];
+    row.failed.classList.toggle('hidden', failedItems.length === 0);
+    if (failedItems.length !== row.failedCount) {
+        row.failedCount = failedItems.length;
+        row.failedSummary.textContent = `${failedItems.length} link${failedItems.length === 1 ? '' : 's'} failed`;
+        row.failedList.replaceChildren(...failedItems.map(item => element('li', '', `${item.url} — ${item.error}`)));
+    }
+}
+
+function renderDownloads() {
+    const entries = [...startingEntries, ...loadEntries()];
+    const {shown, hiddenCount} = orderDownloads(entries, downloadJobs, HISTORY_SHOWN, listExpanded);
     $('historySection').classList.toggle('hidden', entries.length === 0);
-
-    // Newest few only, unless the viewer clicked "Show N more"
-    const hiddenCount = Math.max(0, entries.length - HISTORY_SHOWN);
-    const shown = historyExpanded ? entries : entries.slice(0, HISTORY_SHOWN);
     $('historyMore').classList.toggle('hidden', hiddenCount === 0);
-    $('historyMore').textContent = historyExpanded ? 'Show less' : `Show ${hiddenCount} more`;
+    $('historyMore').textContent = listExpanded ? 'Show less' : `Show ${hiddenCount} more`;
 
-    $('historyList').replaceChildren(...shown.map(entry => {
-        const job = historyJobs[entry.id];
-        const expired = job === null;
-        const li = document.createElement('li');
-        li.className = 'history-row flex items-center gap-3 rounded-xl px-3 py-2' + (expired ? ' opacity-50' : '');
-
-        const iconBox = document.createElement('span');
-        iconBox.className = 'shrink-0 text-muted';
-        iconBox.innerHTML = icon(entry.kind === 'batch' ? 'batch' : entry.dtype);
-
-        const text = document.createElement('div');
-        text.className = 'min-w-0 flex-1';
-        const title = document.createElement('p');
-        title.className = 'text-sm font-medium truncate';
-        title.textContent = (entry.kind === 'batch' ? job && job.title : entry.title) || (job && job.title) || 'Download';
-        title.title = title.textContent;
-        const meta = document.createElement('p');
-        meta.className = 'text-xs text-faint';
-        let state = expired ? 'Expired' : job ? STATUS_LABELS[job.status] : '';
-        if (job && job.status === 'done' && job.saved_locally) state = 'Saved to Downloads';
-        if (job && job.status === 'error' && job.error) state += ': ' + job.error;
-        meta.textContent = [relativeTime(entry.created), state].filter(Boolean).join(' · ');
-        meta.title = meta.textContent;
-        meta.classList.add('truncate');
-        text.append(title, meta);
-
-        const buttons = document.createElement('div');
-        buttons.className = 'flex gap-1.5 shrink-0';
-        if (expired) {
-            buttons.append(historyButton('Remove', '', () => removeFromHistory(entry.id)));
-        }
-
-        li.append(iconBox, text, buttons);
-        return li;
-    }));
+    const ids = shown.map(e => e.id);
+    Object.keys(rows).filter(id => !ids.includes(id)).forEach(id => {
+        rows[id].li.remove();
+        delete rows[id];
+    });
+    shown.forEach((entry, i) => {
+        const row = rows[entry.id] || (rows[entry.id] = createRow(entry));
+        updateRow(row, entry);
+        // Moving a row restarts its bar and drops focus, so only when it's out of place
+        const list = $('historyList');
+        if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] || null);
+    });
 }
 
 $('historyMore').addEventListener('click', () => {
-    historyExpanded = !historyExpanded;
-    renderHistory();
+    listExpanded = !listExpanded;
+    renderDownloads();
 });
 
-async function refreshHistory() {
-    const entries = loadHistory();
-    if (entries.length) {
-        try {
-            const response = await fetch('/jobs/lookup', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ids: entries.map(e => e.id)}),
-            });
-            if (response.ok) historyJobs = (await response.json()).jobs;
-        } catch (e) {}
-    }
-    renderHistory();
+function onDownloadFinished(entry, job) {
+    $('downloadAnnouncer').textContent = `${titleOf(entry)}: ${describeDownload(job, entry)}`;
+    if (job.status !== 'done') return;
+    // Read again: another tab may have saved it already
+    const {claimed, entries} = claimAutoSave(loadEntries(), entry.id);
+    if (!claimed) return;
+    saveEntries(entries);
+    saveJobFiles(entry.id, job.files);
 }
+
+let pollTimer = null;
+let polling = false;
+
+function schedulePoll(delay) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollDownloads, delay);
+}
+
+/**
+ * Asks the server about every unfinished download in one request, and repeats while any is left.
+ * One request instead of a stream per download: browsers allow about 6 connections to a server,
+ * and a failed request is simply tried again after the phone wakes up or the Wi-Fi returns.
+ */
+async function pollDownloads() {
+    if (polling) return;  // its own end schedules the next one
+    const entries = loadEntries();
+    const ids = needsPolling(entries, downloadJobs);
+    if (!ids.length) return;
+
+    polling = true;
+    let jobs = null;
+    try {
+        const response = await fetch('/jobs/lookup', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ids}),
+            signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) jobs = (await response.json()).jobs;
+    } catch (e) {}
+    polling = false;
+
+    if (jobs) {
+        // Rows cancelled while this was on its way must not come back
+        const current = loadEntries().filter(e => e.id in jobs);
+        current.forEach(e => {
+            downloadJobs[e.id] = jobs[e.id];
+            if (connectionLost) delete rowMessages[e.id];  // "could not reach the server" is over
+        });
+        const finished = current.filter(e => jobs[e.id] && !isRunning(jobs[e.id]) && e.autosave);
+        finished.forEach(e => onDownloadFinished(e, jobs[e.id]));
+        if (finished.length) loadStats();
+    }
+    connectionLost = !jobs;
+    renderDownloads();
+    schedulePoll(jobs ? POLL_MS : POLL_RETRY_MS);
+}
+
+// Phones pause timers while asleep; catch up as soon as the page is looked at again
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) schedulePoll(0);
+});
 
 // ---------- Download counts ----------
 /**
@@ -710,7 +762,8 @@ window.addEventListener('pageshow', () => {
     resetForm();
     applySharedLink();
 });
-refreshHistory();
+renderDownloads();
+schedulePoll(0);
 loadStats();
 
 
@@ -727,7 +780,6 @@ const ACTIONS = {
     closePickers: () => closePickers(),
     startDownload: (dtype) => startDownload(dtype),
     selectAudioQuality: (quality) => selectAudioQuality(quality),
-    cancelDownload: () => cancelDownload(),
     selectResolution: (height) => selectResolution(height),
 };
 

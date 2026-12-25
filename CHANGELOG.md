@@ -5,6 +5,36 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.19.0] - 2026-12-25
+### Added
+- **Download list:** every download has its own row with its progress and a
+  Cancel button, so several can be started without waiting. Running ones are
+  always on top. It replaces the single progress card and "Recent downloads".
+- **Retry** on failed or interrupted downloads, with the same link and options.
+- **Save again** and **Delete** on finished downloads.
+- Downloads survive a refresh, a sleeping phone or a dropped connection: the
+  page shows "Reconnecting…", catches up by itself, and saves files that
+  finished meanwhile (once, even with two tabs open).
+- Tests for the list's rules (`app/tests/downloads.test.js`, needs Node.js),
+  also run by GitHub Actions.
+
+### Changed
+- The page follows all downloads with one `/jobs/lookup` request a second.
+  Successful ones are left out of the terminal's request log.
+- To make Retry possible, this browser remembers the link and options of its
+  last 50 downloads. The server's counts still never store links.
+
+### Fixed
+- Starting a second download hid the first one's progress and stopped it from
+  saving by itself.
+- Cancelling while the server can't be reached says so, instead of removing
+  a download that was still running.
+- A double click no longer starts the same download twice.
+
+### Removed
+- The `/progress/<job_id>` route: browsers allow about 6 open connections to
+  a server, so one stream per download would freeze the page.
+
 ## [0.18.6] - 2026-12-24
 ### Added
 - `SECURITY.md`: threats and what stops each one, your part, known limits,
