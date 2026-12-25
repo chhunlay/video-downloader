@@ -59,13 +59,15 @@ def test_another_device_sees_the_code_page(client):
 
 def test_api_calls_without_the_code_are_refused(client):
     """Checks every route but the code page refuses a locked device."""
-    for path in ("/stats", "/progress/" + "a" * 32, "/files/" + "a" * 32 + "/x.mp4"):
+    for path in ("/stats", "/files/" + "a" * 32 + "/x.mp4"):
         response = get(client, path)
         assert response.status_code == 401
         assert response.get_json() == {"error": "Enter the access code first"}
     post = client.post("/download", data={"url": "https://x", "type": "video"},
                        environ_base={"REMOTE_ADDR": PHONE})
     assert post.status_code == 401
+    lookup = client.post("/jobs/lookup", json={"ids": ["a" * 32]}, environ_base={"REMOTE_ADDR": PHONE})
+    assert lookup.status_code == 401
 
 
 def test_tunnel_requests_are_not_treated_as_local(client):
