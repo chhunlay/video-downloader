@@ -40,7 +40,9 @@ module.
 3. A job is created (`queued`) and runs on a thread; at most **2 run at once**
    (`JOB_SLOTS`).
 4. `downloader.download_media()` downloads with yt-dlp, then ffmpeg merges,
-   trims, burns subtitles or re-encodes. Progress goes into the job through
+   trims, burns subtitles or re-encodes. At equal resolution and frame rate it
+   picks direct files over HLS (the trim relay needs them), then H.264 over AV1
+   and VP9: a bigger download, but no re-encode. Progress goes into the job through
    hooks.
 5. The page asks `/jobs/lookup` about all its unfinished jobs every second
    (every 3 seconds while the server can't be reached) and, when a job is

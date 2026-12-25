@@ -501,6 +501,10 @@ def _format_opts(dtype, resolution, audio_quality="192"):
             f'best[ext=mp4]{height_filter}/'
             f'bestvideo{height_filter}+bestaudio/best{height_filter}/best'
         ),
+        # yt-dlp's own order, but H.264 beats AV1 and VP9 when resolution and frame
+        # rate are equal: it's ready to post, the others need a full re-encode.
+        # proto keeps direct files ahead of HLS, which the trim relay can't use
+        'format_sort': ['lang', 'quality', 'res', 'fps', 'proto', 'vcodec:h264'],
         'merge_output_format': 'mp4',
     }
 
