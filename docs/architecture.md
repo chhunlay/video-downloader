@@ -29,7 +29,7 @@ module.
 | `app/stats.py` | Appends one line per finished download (time, type, site, size) and sums them |
 | `app/telegram_bot.py` | The bot: quality buttons, progress, upload, `ALLOWED_USERS` |
 | `app/desktop_app.py` | Starts Flask on `127.0.0.1` and opens it in a native window |
-| `app/templates/`, `app/static/` | The page (`index.html`, `script.js`, `style.css`, built `tailwind.css`) and the code page (`locked.html`, `locked.css`) |
+| `app/templates/`, `app/static/` | The page (`index.html`, `downloads.js` with the list's rules, `script.js`, `style.css`, built `tailwind.css`) and the code page (`locked.html`, `locked.css`) |
 
 ## A download, step by step
 
@@ -42,9 +42,13 @@ module.
 4. `downloader.download_media()` downloads with yt-dlp, then ffmpeg merges,
    trims, burns subtitles or re-encodes. Progress goes into the job through
    hooks.
-5. The page follows `/progress/<id>` (server-sent events, every 0.5 s) and,
-   when the job is `done`, saves the file from `/files/<id>/<name>`.
-6. The browser remembers its job IDs for its *Recent downloads*; the server
+5. The page asks `/jobs/lookup` about all its unfinished jobs every second
+   (every 3 seconds while the server can't be reached) and, when a job is
+   `done`, saves the file from `/files/<id>/<name>`. One request covers every
+   download; a stream each would hit the browser's limit of about 6
+   connections.
+6. The browser remembers its jobs, with the form fields for Retry and whether
+   the file still has to be saved, for its *Downloads* list; the server
    deletes job folders after 24 hours.
 
 Batches run each link in turn, skip and list failures, and zip the rest.
@@ -88,6 +92,7 @@ YouTube and DNS are faked.
 | `test_app.py` | Every route, jobs end to end, tunnel start and stop, security headers |
 | `test_access.py` | Locking, unlocking, the cookie, limits, cross-site posts, phone links |
 | `test_linkcheck.py` | Private, local and odd addresses, schemes |
+| `downloads.test.js` | The download list's rules: order, buttons, texts, saving once (`node --test tests/downloads.test.js`) |
 | `test_telegram_bot.py`, `test_desktop_app.py` | Bot helpers, `ALLOWED_USERS`, the desktop wrapper |
 
 Shared fixtures (a temp job store, a fixed access code, no real DNS) are in
