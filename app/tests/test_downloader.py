@@ -1,5 +1,7 @@
 """Tests for the pure helpers in downloader.py (no network, no ffmpeg)."""
 
+import copy
+
 import pytest
 import yt_dlp
 
@@ -100,13 +102,75 @@ def test_get_resolutions_with_sizes():
     assert result[480] is None
 
 
-def test_estimate_tiktok_size_skips_watermarked_format():
-    """Checks the watermarked "download" format is ignored when estimating."""
-    info = {"formats": [
-        {"format_id": downloader.TIKTOK_WATERMARK_FORMAT_ID, "filesize": 50 * 1024 * 1024},
-        {"format_id": "h264", "filesize": 2 * 1024 * 1024},
+def sized_info(*videos, duration=100):
+    """
+    Builds a video's info with one 5 MB audio stream.
+
+    Parameters:
+    *videos (tuple): (height, extra format fields) of each video stream.
+    duration (int/None): Length in seconds.
+
+    Returns:
+    dict: The info, as get_video_info returns it.
+    """
+    formats = [{"format_id": "a", "url": "https://x/a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2",
+                "filesize": 5_000_000}]
+    for height, extra in videos:
+        formats.append({"format_id": f"v{height}{extra.get('vcodec', '')}", "url": f"https://x/{height}", "ext": "mp4",
+                        "vcodec": "avc1", "acodec": "none", "width": height * 16 // 9, "height": height, **extra})
+    return {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "duration": duration, "formats": formats}
+
+
+def test_download_size_adds_the_audio():
+    """Checks the size is the picked video stream plus the audio, for each height limit."""
+    info = sized_info((1080, {"filesize": 90_000_000}), (720, {"filesize": 40_000_000}))
+    assert downloader.download_size(info, "video") == (95_000_000, True)
+    assert downloader.download_size(info, "video", 720) == (45_000_000, True)
+
+
+def test_download_size_is_for_the_stream_really_picked():
+    """Checks a bigger stream at the same height that won't be downloaded isn't counted."""
+    info = sized_info((1080, {"filesize": 30_000_000}), (1080, {"filesize": 90_000_000, "vcodec": "av01.0.08M.08"}))
+    assert downloader.download_size(info, "video") == (35_000_000, True)
+
+
+def test_download_size_from_bitrate_is_not_exact():
+    """Checks a size worked out from the bitrate is marked as an estimate."""
+    size, exact = downloader.download_size(sized_info((720, {"tbr": 800})), "video")
+    assert not exact
+    assert size == pytest.approx(15_000_000, rel=0.05)
+
+
+@pytest.mark.parametrize("info", [
+    {}, {"formats": []}, {"formats": None}, {"_type": "playlist", "entries": []},
+    sized_info((720, {})), sized_info((720, {"tbr": 800}), duration=None),
+])
+def test_download_size_unknown(info):
+    """
+    Checks missing formats, sizes or lengths give None instead of an error or a too-small number.
+
+    Parameters:
+    info (dict): The video's info.
+    """
+    assert downloader.download_size(info, "video") == (None, False)
+
+
+def test_download_size_keeps_the_info_unchanged():
+    """Checks the caller's info isn't modified."""
+    info = sized_info((720, {"filesize": 1}))
+    before = copy.deepcopy(info)
+    downloader.download_size(info, "video")
+    assert info == before
+
+
+def test_download_size_skips_tiktok_watermark():
+    """Checks the watermarked TikTok file isn't the one measured."""
+    base = {"url": "https://x/v", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "height": 720, "width": 405}
+    info = {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "formats": [
+        {**base, "format_id": "clean", "filesize": 2_000_000},
+        {**base, "format_id": downloader.TIKTOK_WATERMARK_FORMAT_ID, "filesize": 9_000_000},
     ]}
-    assert downloader.estimate_tiktok_size(info) == "2.0MB"
+    assert downloader.download_size(info, "tiktok") == (2_000_000, True)
 
 
 def test_format_opts_audio_extracts_mp3():
