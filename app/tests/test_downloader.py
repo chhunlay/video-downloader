@@ -1,5 +1,7 @@
 """Tests for the pure helpers in downloader.py (no network, no ffmpeg)."""
 
+import copy
+
 import pytest
 import yt_dlp
 
@@ -100,13 +102,75 @@ def test_get_resolutions_with_sizes():
     assert result[480] is None
 
 
-def test_estimate_tiktok_size_skips_watermarked_format():
-    """Checks the watermarked "download" format is ignored when estimating."""
-    info = {"formats": [
-        {"format_id": downloader.TIKTOK_WATERMARK_FORMAT_ID, "filesize": 50 * 1024 * 1024},
-        {"format_id": "h264", "filesize": 2 * 1024 * 1024},
+def sized_info(*videos, duration=100):
+    """
+    Builds a video's info with one 5 MB audio stream.
+
+    Parameters:
+    *videos (tuple): (height, extra format fields) of each video stream.
+    duration (int/None): Length in seconds.
+
+    Returns:
+    dict: The info, as get_video_info returns it.
+    """
+    formats = [{"format_id": "a", "url": "https://x/a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2",
+                "filesize": 5_000_000}]
+    for height, extra in videos:
+        formats.append({"format_id": f"v{height}{extra.get('vcodec', '')}", "url": f"https://x/{height}", "ext": "mp4",
+                        "vcodec": "avc1", "acodec": "none", "width": height * 16 // 9, "height": height, **extra})
+    return {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "duration": duration, "formats": formats}
+
+
+def test_download_size_adds_the_audio():
+    """Checks the size is the picked video stream plus the audio, for each height limit."""
+    info = sized_info((1080, {"filesize": 90_000_000}), (720, {"filesize": 40_000_000}))
+    assert downloader.download_size(info, "video") == (95_000_000, True)
+    assert downloader.download_size(info, "video", 720) == (45_000_000, True)
+
+
+def test_download_size_is_for_the_stream_really_picked():
+    """Checks a bigger stream at the same height that won't be downloaded isn't counted."""
+    info = sized_info((1080, {"filesize": 30_000_000}), (1080, {"filesize": 90_000_000, "vcodec": "av01.0.08M.08"}))
+    assert downloader.download_size(info, "video") == (35_000_000, True)
+
+
+def test_download_size_from_bitrate_is_not_exact():
+    """Checks a size worked out from the bitrate is marked as an estimate."""
+    size, exact = downloader.download_size(sized_info((720, {"tbr": 800})), "video")
+    assert not exact
+    assert size == pytest.approx(15_000_000, rel=0.05)
+
+
+@pytest.mark.parametrize("info", [
+    {}, {"formats": []}, {"formats": None}, {"_type": "playlist", "entries": []},
+    sized_info((720, {})), sized_info((720, {"tbr": 800}), duration=None),
+])
+def test_download_size_unknown(info):
+    """
+    Checks missing formats, sizes or lengths give None instead of an error or a too-small number.
+
+    Parameters:
+    info (dict): The video's info.
+    """
+    assert downloader.download_size(info, "video") == (None, False)
+
+
+def test_download_size_keeps_the_info_unchanged():
+    """Checks the caller's info isn't modified."""
+    info = sized_info((720, {"filesize": 1}))
+    before = copy.deepcopy(info)
+    downloader.download_size(info, "video")
+    assert info == before
+
+
+def test_download_size_skips_tiktok_watermark():
+    """Checks the watermarked TikTok file isn't the one measured."""
+    base = {"url": "https://x/v", "ext": "mp4", "vcodec": "h264", "acodec": "aac", "height": 720, "width": 405}
+    info = {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "formats": [
+        {**base, "format_id": "clean", "filesize": 2_000_000},
+        {**base, "format_id": downloader.TIKTOK_WATERMARK_FORMAT_ID, "filesize": 9_000_000},
     ]}
-    assert downloader.estimate_tiktok_size(info) == "2.0MB"
+    assert downloader.download_size(info, "tiktok") == (2_000_000, True)
 
 
 def test_format_opts_audio_extracts_mp3():
@@ -133,6 +197,58 @@ def test_format_opts_video_with_resolution():
 def test_format_opts_video_best():
     """Checks no resolution means no height cap."""
     assert "height" not in downloader._format_opts("video", None)["format"]
+
+
+def picked(resolution, *videos):
+    """
+    Runs yt-dlp's own format choice, offline, on made-up video streams plus one audio stream.
+
+    Parameters:
+    resolution (str/None): The chosen max height.
+    *videos (tuple): (id, codec, height, fps) of each video stream, optionally with extra fields.
+
+    Returns:
+    str: The id of the video stream that would be downloaded.
+    """
+    formats = [{"format_id": "audio", "url": "https://x/a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2"}]
+    for format_id, codec, height, fps, *extra in videos:
+        formats.append({"format_id": format_id, "url": f"https://x/{format_id}", "ext": "mp4", "vcodec": codec,
+                        "acodec": "none", "width": height * 16 // 9, "height": height, "fps": fps,
+                        **(extra[0] if extra else {})})
+    options = {"quiet": True, "no_warnings": True, "simulate": True, **downloader._format_opts("video", resolution)}
+    with downloader.yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.process_ie_result(
+            {"id": "x", "title": "x", "extractor": "x", "extractor_key": "X", "formats": formats}, download=False)
+    return info["requested_formats"][0]["format_id"]
+
+
+H264, AV1 = "avc1.64002a", "av01.0.09M.08"
+
+
+def test_h264_is_picked_over_av1_at_the_same_quality():
+    """Checks the stream that needs no re-encode wins when resolution and frame rate are equal."""
+    assert picked("1080", ("h264", H264, 1080, 60), ("av1", AV1, 1080, 60)) == "h264"
+    assert picked("1080", ("av1", AV1, 1080, 60), ("h264", H264, 1080, 60)) == "h264"
+    # An HDR stream would need converting too
+    assert picked("1080", ("h264", H264, 1080, 60), ("hdr", AV1, 1080, 60, {"dynamic_range": "HDR10"})) == "h264"
+
+
+def test_h264_never_costs_resolution_or_frame_rate():
+    """Checks a sharper or smoother AV1 stream still wins, e.g. 4K, which YouTube has no H.264 for."""
+    assert picked(None, ("h264", H264, 1080, 60), ("av1", AV1, 2160, 60)) == "av1"
+    assert picked("1080", ("h264", H264, 720, 60), ("av1", AV1, 1080, 60)) == "av1"
+    assert picked("1080", ("h264", H264, 1080, 30), ("av1", AV1, 1080, 60)) == "av1"
+
+
+def test_direct_files_win_over_streamed_ones():
+    """Checks 4K takes YouTube's direct AV1 file, not the HLS VP9 one: trims need it, and HLS has no size."""
+    hls = {"protocol": "m3u8_native"}
+    assert picked(None, ("direct", AV1, 2160, 60), ("hls", "vp09.00.51.08", 2160, 60, hls)) == "direct"
+
+
+def test_the_chosen_resolution_is_still_the_limit():
+    """Checks an H.264 stream above the chosen height isn't picked."""
+    assert picked("720", ("h264", H264, 1080, 60), ("av1", AV1, 720, 60)) == "av1"
 
 
 # ---------- Titles ----------

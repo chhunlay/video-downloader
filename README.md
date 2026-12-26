@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.19.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.21.0-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -43,6 +43,9 @@ Web app:
 
 - **Video, audio or TikTok without watermark**, with a resolution picker
   showing each option's size.
+- **Ready to post, faster** - when a site offers H.264 at the quality you
+  picked (YouTube does up to 1080p), that version is downloaded, so the slow
+  re-encode is skipped. 1440p and 4K still need it.
 - **Audio quality** - picked after clicking Audio: MP3 at 128, 192 or
   320 kbps (320 is selected by default), or M4A, with cover art.
 - **Trim** - type a start and/or end time (`90`, `1:30`, `1:02:03`) and
@@ -201,8 +204,15 @@ javascript:location='http://localhost:5050/?url='+encodeURIComponent(location.hr
    ```
    python telegram_bot.py
    ```
-4. Message your bot a YouTube or TikTok link. It'll show Low/HQ quality
-   buttons, then send the video back once it's ready.
+4. Message your bot a YouTube or TikTok link. It'll show quality buttons
+   (one per resolution for YouTube, Low/HIGH for other sites), then send the
+   video back once it's ready.
+
+**50 MB limit.** Telegram bots can't send bigger files, so the bot checks the
+sizes first and only offers the qualities that fit. If none do, it says so
+before downloading anything. Some sites don't report sizes, and some videos
+grow when they're converted (TikTok, 1440p and 4K), so the finished file is
+checked again before it's sent.
 
 **The bot is private.** Only the Telegram accounts in `ALLOWED_USERS` can
 use it, because anyone can find a bot by its name and every download uses

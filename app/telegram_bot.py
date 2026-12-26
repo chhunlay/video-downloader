@@ -31,8 +31,9 @@ from linkcheck import BlockedLink, check_public_link
 from downloader import (
     download_media,
     download_percent,
-    estimate_tiktok_size,
-    get_resolutions_with_sizes,
+    download_size,
+    format_size,
+    get_available_resolutions,
     get_video_info,
     is_tiktok,
     probe_dimensions,
@@ -73,6 +74,9 @@ PENDING_LINKS = {}
 
 # Bot API upload limit
 MAX_TELEGRAM_UPLOAD_BYTES = 50 * 1024 * 1024
+# How far over the limit an estimated size may be and still be offered: estimates
+# often run high, and the finished file is checked again before the upload
+ESTIMATE_MARGIN = 1.25
 
 UPLOAD_ATTEMPTS = 2
 
@@ -206,6 +210,71 @@ def make_progress_hook(status_msg, loop: asyncio.AbstractEventLoop):
     return hook
 
 
+def fits_telegram(size, exact: bool) -> bool:
+    """
+    Checks whether a download is worth offering, given Telegram's upload limit.
+
+    Parameters:
+    size (int/None): Bytes, or None when unknown (offered, and checked after downloading).
+    exact (bool): Whether the site reported the size; False for an estimate.
+
+    Returns:
+    bool: False only when the file is surely, or very likely, too big to send.
+    """
+    return size is None or size <= MAX_TELEGRAM_UPLOAD_BYTES * (1 if exact else ESTIMATE_MARGIN)
+
+
+def quality_options(info, dtype: str, youtube: bool):
+    """
+    Lists the qualities to offer: only those Telegram can send.
+
+    YouTube gets one per resolution plus "Best available". Other sites get Low
+    and HIGH; when HIGH is too big, the tallest resolution that fits replaces it.
+
+    Parameters:
+    info (dict): yt-dlp info dict.
+    dtype (str): "video" or "tiktok".
+    youtube (bool): Whether the link is a YouTube one.
+
+    Returns:
+    tuple: (options, too_big, smallest). options holds (label, callback prefix) pairs,
+    too_big the names of the qualities left out, and smallest the least size
+    in bytes among those (None if there are none).
+    """
+    heights = get_available_resolutions(info)
+    if youtube:
+        wanted = [(f"{h}p", f"r:{h}", h) for h in heights]
+        wanted.append(("⭐ Best available", "r:best", None))
+    else:
+        wanted = [("🔽 Low", "q:fast", int(FAST_QUALITY_MAX_HEIGHT)), ("🔼 HIGH", "q:full", None)]
+
+    options, too_big, left_out_sizes = [], [], []
+    for label, choice, height in wanted:
+        size, exact = download_size(info, dtype, height)
+        if fits_telegram(size, exact):
+            # "Best available" is the top resolution, whose button already shows the size
+            shown_size = None if choice == "r:best" else format_size(size)
+            options.append((with_size(label, shown_size), choice))
+        else:
+            left_out_sizes.append(size)
+            if choice != "r:best":
+                too_big.append(label)
+
+    if not youtube and dtype == "video" and too_big:
+        low_fits = bool(options)
+        for height in heights:
+            # At or below the Low cap, Low is already the best that fits
+            if low_fits and height <= int(FAST_QUALITY_MAX_HEIGHT):
+                break
+            size, exact = download_size(info, dtype, height)
+            if fits_telegram(size, exact):
+                options.append((with_size(f"🔼 {height}p", format_size(size)), f"r:{height}"))
+                break
+            left_out_sizes.append(size)
+
+    return options, too_big, min(left_out_sizes, default=None)
+
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
     Replies to a link with quality buttons (a resolution picker for YouTube).
@@ -229,92 +298,54 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.message.reply_text(str(e))
         return
 
-    dtype = pick_dtype(text)
-    request_id = uuid.uuid4().hex[:10]
-    PENDING_LINKS[request_id] = (text, dtype)
-
-    if dtype == "video" and is_youtube(text):
-        await show_resolution_picker(update.message, text, request_id)
-        return
-
-    status_msg = await update.message.reply_text("🎬 Checking file size...")
-    low_size, hq_size = await _estimate_low_hq_sizes(text, dtype)
-
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton(with_size("🔽 Low", low_size), callback_data=f"q:fast:{request_id}"),
-        InlineKeyboardButton(with_size("🔼 HIGH", hq_size), callback_data=f"q:full:{request_id}"),
-    ]])
-    await status_msg.edit_text("Choose the option", reply_markup=keyboard)
+    await show_quality_picker(update.message, text, pick_dtype(text))
 
 
-async def _estimate_low_hq_sizes(url: str, dtype: str):
+async def show_quality_picker(reply_to_message, url: str, dtype: str) -> None:
     """
-    Estimates the file sizes for the Low and HIGH buttons.
-
-    TikTok has no height cap, so Low and HIGH are the same file and size.
-
-    Parameters:
-    url (str): The video link.
-    dtype (str): "video" or "tiktok".
-
-    Returns:
-    tuple: (low size, high size) strings; either may be None.
-    """
-    try:
-        info = await asyncio.to_thread(get_video_info, url)
-    except Exception:
-        return None, None
-
-    if dtype == "tiktok":
-        size = estimate_tiktok_size(info)
-        return size, size
-
-    resolutions = get_resolutions_with_sizes(info)  # highest first
-    if not resolutions:
-        return None, None
-
-    hq_size = resolutions[0][1]
-    cap = int(FAST_QUALITY_MAX_HEIGHT)
-    low_size = next((size for h, size in resolutions if h <= cap), resolutions[-1][1])
-    return low_size, hq_size
-
-
-async def show_resolution_picker(reply_to_message, url: str, request_id: str) -> None:
-    """
-    Shows one button per available resolution, plus "Best available" (YouTube only).
+    Shows the quality buttons, or says at once that the video is too big to send.
 
     Parameters:
     reply_to_message (telegram.Message): The message to reply to.
     url (str): The video link.
-    request_id (str): Key of the link in PENDING_LINKS.
+    dtype (str): "video" or "tiktok".
     """
-    status_msg = await reply_to_message.reply_text("🎬 Checking available resolutions...")
+    youtube = dtype == "video" and is_youtube(url)
+    status_msg = await reply_to_message.reply_text("🎬 Checking sizes...")
 
     try:
         info = await asyncio.to_thread(get_video_info, url)
-        resolutions = get_resolutions_with_sizes(info)
     except Exception as e:
-        logger.exception("Failed to fetch resolutions for %s", url)
-        PENDING_LINKS.pop(request_id, None)
-        await status_msg.edit_text(f"❌ Couldn't check this video: {e}")
+        logger.exception("Failed to look up %s", url)
+        if youtube:
+            await status_msg.edit_text(f"❌ Couldn't check this video: {e}")
+            return
+        info = {}  # other sites: the download may still work, so offer it without sizes
+
+    options, too_big, smallest = await asyncio.to_thread(quality_options, info, dtype, youtube)
+    limit = f"{MAX_TELEGRAM_UPLOAD_BYTES // 1024 // 1024}MB"
+    if not options:
+        await status_msg.edit_text(
+            f"❌ This video is too big for Telegram: the smallest quality is about "
+            f"{format_size(smallest)}, and bots can't send files over {limit}. "
+            "You can still download it on the web page."
+        )
         return
 
-    buttons = [
-        InlineKeyboardButton(with_size(f"{h}p", size), callback_data=f"r:{h}:{request_id}")
-        for h, size in resolutions
-    ]
-    buttons.append(InlineKeyboardButton("⭐ Best available", callback_data=f"r:best:{request_id}"))
-    rows = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
+    notes = ""
+    if youtube and len(get_available_resolutions(info)) <= 1:
+        notes += (
+            "⚠️ Only low quality is available for this video right now "
+            "(an active YouTube restriction, not something this bot controls).\n\n"
+        )
+    if too_big:
+        notes += f"Too big for Telegram's {limit} limit: {', '.join(too_big)}\n\n"
 
-    note = (
-        "⚠️ Only low quality is available for this video right now "
-        "(an active YouTube restriction, not something this bot controls).\n\n"
-        if len(resolutions) <= 1
-        else ""
-    )
-    await status_msg.edit_text(
-        f"{note}Choose the option", reply_markup=InlineKeyboardMarkup(rows)
-    )
+    request_id = uuid.uuid4().hex[:10]
+    PENDING_LINKS[request_id] = (url, dtype)
+    buttons = [InlineKeyboardButton(label, callback_data=f"{choice}:{request_id}") for label, choice in options]
+    rows = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
+    await status_msg.edit_text(f"{notes}Choose the option", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def _take_pending(query):
@@ -339,7 +370,7 @@ async def _take_pending(query):
 
 async def handle_resolution_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
-    Downloads at the resolution picked from the YouTube picker.
+    Downloads at the picked resolution.
 
     Parameters:
     update (Update): The button press.
@@ -403,7 +434,7 @@ async def run_download_and_send(update, context, status_msg, text, dtype, resolu
         if size > MAX_TELEGRAM_UPLOAD_BYTES:
             await status_msg.edit_text(
                 f"❌ That file is {size / 1024 / 1024:.1f}MB - Telegram bots "
-                f"can't send files over 50MB. Try a shorter clip."
+                f"can't send files over 50MB. Try a lower quality, or download it on the web page."
             )
             return
 

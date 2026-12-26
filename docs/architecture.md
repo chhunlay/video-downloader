@@ -27,7 +27,7 @@ module.
 | `app/trim_relay.py` | A relay on `127.0.0.1` that lets ffmpeg read YouTube in fast ranged chunks |
 | `app/jobs.py` | Thread-safe job store: `<cache>/<id>/job.json` plus the files, cleaned after 24 h |
 | `app/stats.py` | Appends one line per finished download (time, type, site, size) and sums them |
-| `app/telegram_bot.py` | The bot: quality buttons, progress, upload, `ALLOWED_USERS` |
+| `app/telegram_bot.py` | The bot: quality buttons (only sizes Telegram can send, from `downloader.download_size()`), progress, upload, `ALLOWED_USERS` |
 | `app/desktop_app.py` | Starts Flask on `127.0.0.1` and opens it in a native window |
 | `app/templates/`, `app/static/` | The page (`index.html`, `downloads.js` with the list's rules, `script.js`, `style.css`, built `tailwind.css`) and the code page (`locked.html`, `locked.css`) |
 
@@ -40,7 +40,9 @@ module.
 3. A job is created (`queued`) and runs on a thread; at most **2 run at once**
    (`JOB_SLOTS`).
 4. `downloader.download_media()` downloads with yt-dlp, then ffmpeg merges,
-   trims, burns subtitles or re-encodes. Progress goes into the job through
+   trims, burns subtitles or re-encodes. At equal resolution and frame rate it
+   picks direct files over HLS (the trim relay needs them), then H.264 over AV1
+   and VP9: a bigger download, but no re-encode. Progress goes into the job through
    hooks.
 5. The page asks `/jobs/lookup` about all its unfinished jobs every second
    (every 3 seconds while the server can't be reached) and, when a job is
