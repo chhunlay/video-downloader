@@ -1,5 +1,7 @@
 """Shared yt-dlp download logic for the web app (app.py) and the Telegram bot."""
 
+import copy
+import logging
 import os
 import re
 import subprocess
@@ -435,24 +437,6 @@ def get_resolutions_with_sizes(info):
     return results
 
 
-def estimate_tiktok_size(info):
-    """
-    Estimates the size of the clip download_media("tiktok") picks.
-
-    Parameters:
-    info (dict): yt-dlp info dict for a TikTok video.
-
-    Returns:
-    str/None: Size of the largest non-watermarked format, e.g. "4.2MB".
-    """
-    candidates = [
-        known_size(f) or 0
-        for f in info.get("formats", [])
-        if f.get("format_id") != TIKTOK_WATERMARK_FORMAT_ID
-    ]
-    return format_size(max(candidates, default=0))
-
-
 def _format_opts(dtype, resolution, audio_quality="192"):
     """
     Builds the yt-dlp format options for a download type.
@@ -507,6 +491,40 @@ def _format_opts(dtype, resolution, audio_quality="192"):
         'format_sort': ['lang', 'quality', 'res', 'fps', 'proto', 'vcodec:h264'],
         'merge_output_format': 'mp4',
     }
+
+
+def download_size(info, dtype, resolution=None):
+    """
+    Works out how big a download will be, before downloading it.
+
+    yt-dlp makes its real format choice offline on the info, so the size is for
+    the streams download_media would fetch. It's taken before the re-encode step.
+
+    Parameters:
+    info (dict): yt-dlp info dict from get_video_info.
+    dtype (str): "tiktok" or "video".
+    resolution (str/int/None): Max video height; None means best.
+
+    Returns:
+    tuple: (bytes, whether the site reported it exactly); (None, False) when unknown.
+    """
+    if not info.get("formats"):
+        return None, False
+    # Only what the choice needs: results of the first lookup would get in the way
+    needed = {key: copy.deepcopy(info[key]) for key in ("formats", "duration", "_format_sort_fields") if info.get(key)}
+    needed.update(id="size", title="size", extractor="size", extractor_key="Size")
+    options = {"quiet": True, "no_warnings": True, "simulate": True, "logger": logging.getLogger(__name__),
+               **_format_opts(dtype, resolution)}
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            picked = ydl.process_ie_result(needed, download=False)
+    except yt_dlp.utils.YoutubeDLError:
+        return None, False
+    parts = picked.get("requested_formats") or [picked]
+    sizes = part_sizes(picked)
+    if not all(sizes):
+        return None, False
+    return int(sum(sizes)), all(p.get("filesize") for p in parts)
 
 
 # ---------- Trim ----------
