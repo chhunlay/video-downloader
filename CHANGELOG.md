@@ -5,6 +5,15 @@ release and ordered oldest to newest. The project has no formal version tags
 in git, so versions here are inferred from the commit history to give each
 meaningful batch of work its own entry.
 
+## [0.21.0] - 2026-12-26
+### Changed
+- The Telegram bot checks sizes before downloading and only offers qualities
+  under Telegram's 50 MB limit. If HIGH is too big, it offers the best
+  resolution that fits; if nothing fits, it says so at once instead of after
+  the whole download.
+- The bot's sizes are for the exact streams it will download, before any
+  conversion. Files that grow past 50 MB when converted are still caught at the end.
+
 ## [0.20.0] - 2026-12-25
 ### Changed
 - Videos download in H.264 when the site offers it at the same resolution and
