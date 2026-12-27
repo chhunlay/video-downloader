@@ -212,6 +212,14 @@
         <button id="historyMore" type="button" class="hidden history-btn w-full mt-2"></button>
     </div>
 
+    <!-- Shown only on this Mac, when a newer yt-dlp is out -->
+    <div id="updateNotice" class="hidden update-notice" role="status">
+        <p id="updateText"></p>
+        <button id="updateCopy" type="button" class="history-btn" data-action="copyUpdateCommand">Copy update command</button>
+        <p id="updateHelp" class="hidden text-muted">Paste it in Terminal, press Return, then restart the app.</p>
+        <code id="updateCommand" class="hidden"></code>
+    </div>
+
     <p id="statsLine" class="hidden text-center text-xs text-muted mt-5"></p>
     <p class="text-center text-xs text-faint mt-2">For personal use only · Respect creators' rights · v{{ version }}</p>
 </div>
