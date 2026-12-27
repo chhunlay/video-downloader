@@ -340,3 +340,18 @@ select.url-input option {
     transform: translateX(1rem);
     background: #ffffff;
 }
+
+/* ---------- yt-dlp update notice ---------- */
+.update-notice {
+    margin-top: 1.25rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid #f59e0b;
+    border-radius: 0.75rem;
+    background: var(--card-bg);
+    font-size: 0.8125rem;
+    text-align: center;
+}
+.update-notice.hidden { display: none; }
+.update-notice > * + * { margin-top: 0.5rem; }
+.update-notice code { display: block; overflow-wrap: anywhere; text-align: left; user-select: all; }
+.update-notice code.hidden { display: none; }
