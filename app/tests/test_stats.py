@@ -9,7 +9,7 @@ NOW = 1_800_000_000
 def test_summary_without_file(tmp_path):
     """Checks a missing stats file reads as no downloads."""
     assert stats.summary(str(tmp_path / "none.jsonl"), now=NOW) == {
-        "total": 0, "this_week": 0, "video_percent": 0, "audio_percent": 0, "top_site": None,
+        "total": 0, "this_week": 0, "video_percent": 0, "audio_percent": 0, "photos_percent": 0, "top_site": None,
         "total_bytes": 0,
     }
 
@@ -31,7 +31,7 @@ def test_summary_adds_up(tmp_path):
     stats.record(path, "video", "YouTube", 100, now=NOW - 30 * DAY)
 
     assert stats.summary(path, now=NOW) == {
-        "total": 5, "this_week": 3, "video_percent": 80, "audio_percent": 20, "top_site": "YouTube",
+        "total": 5, "this_week": 3, "video_percent": 80, "audio_percent": 20, "photos_percent": 0, "top_site": "YouTube",
         "total_bytes": 500,
     }
 
