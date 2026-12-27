@@ -35,6 +35,7 @@ from downloader import (
     validate_trim,
 )
 import stats
+import ytdlp_update
 from jobs import JobStore
 from version import __version__
 
@@ -626,6 +627,25 @@ def download_stats():
     Response: stats.summary() as JSON.
     """
     return jsonify(stats.summary(STATS_FILE))
+
+
+@app.route("/yt-dlp-update")
+def yt_dlp_update():
+    """
+    Tells the page when a newer yt-dlp is out.
+
+    Only on this Mac: other devices can't run the command, and it shows folder
+    names. Not in the packaged Windows app, which has no pip.
+
+    Returns:
+    Response: {"latest": None}, or the installed and latest versions and the command.
+    """
+    can_update = access.is_this_mac(request) and not getattr(sys, "frozen", False)
+    latest = ytdlp_update.checker.newer_version() if can_update else None
+    if not latest:
+        return jsonify({"latest": None})
+    return jsonify({"installed": ytdlp_update.installed_version(), "latest": latest,
+                    "command": ytdlp_update.update_command()})
 
 
 @app.route("/files/<job_id>/<path:name>")
