@@ -25,7 +25,7 @@ def record(path, dtype, site, size, now=None):
 
     Parameters:
     path (str): The stats file (created with its folder if missing).
-    dtype (str): "video", "audio" or "tiktok".
+    dtype (str): "video", "audio", "tiktok" or "photos".
     site (str/None): The site's name, e.g. "YouTube".
     size (int): The file size in bytes.
     now (float/None): The time to save; defaults to now.
@@ -43,7 +43,7 @@ def count_download(path, url, dtype, size):
     Parameters:
     path (str): The stats file.
     url (str): The video link (only its site is saved).
-    dtype (str): "video", "audio" or "tiktok".
+    dtype (str): "video", "audio", "tiktok" or "photos".
     size (int): The file size in bytes.
     """
     try:
@@ -90,8 +90,8 @@ def summary(path, now=None):
     now (float/None): The current time; defaults to now.
 
     Returns:
-    dict: {"total", "this_week", "video_percent", "audio_percent", "top_site",
-    "total_bytes"}; top_site is None when nothing was downloaded.
+    dict: {"total", "this_week", "video_percent", "audio_percent",
+    "photos_percent", "top_site", "total_bytes"}; top_site is None when nothing was downloaded.
     """
     now = now if now is not None else time.time()
     entries = _read(path)
@@ -100,13 +100,16 @@ def summary(path, now=None):
     # Split by type and find the most used site
     audio = sum(1 for e in entries if e.get("type") == "audio")
     audio_percent = round(audio * 100 / total) if total else 0
+    photos = sum(1 for e in entries if e.get("type") == "photos")
+    photos_percent = min(round(photos * 100 / total), 100 - audio_percent) if total else 0
     sites = Counter(e.get("site") for e in entries if e.get("site"))
 
     return {
         "total": total,
         "this_week": sum(1 for e in entries if now - e["time"] < WEEK_SECONDS),
-        "video_percent": 100 - audio_percent if total else 0,
+        "video_percent": 100 - audio_percent - photos_percent if total else 0,
         "audio_percent": audio_percent,
+        "photos_percent": photos_percent,
         "top_site": sites.most_common(1)[0][0] if sites else None,
         "total_bytes": sum(e["bytes"] for e in entries if isinstance(e.get("bytes"), int)),
     }
