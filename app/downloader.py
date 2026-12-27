@@ -106,6 +106,8 @@ def site_name(info):
     # Unknown or generic page: its domain reads better than yt-dlp's class name
     domain = info.get('webpage_url_domain') or urllib.parse.urlparse(info.get('webpage_url') or '').netloc
     domain = domain.removeprefix('www.')
+    if domain == 'facebook.com' or domain.endswith('.facebook.com'):
+        return 'Facebook'  # photo links, which yt-dlp has no extractor for
     if domain:
         return domain
     return info.get('extractor_key') if key and key != 'generic' else None

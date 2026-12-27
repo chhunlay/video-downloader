@@ -13,7 +13,8 @@ MAX_AGE_SECONDS = 24 * 3600
 CLEANUP_INTERVAL_SECONDS = 600
 
 # Statuses after which a job no longer changes
-FINAL_STATUSES = ("done", "error", "interrupted")
+# ("paused": a photo album that can be continued; "review": the user picks from the matches)
+FINAL_STATUSES = ("done", "error", "interrupted", "paused", "review")
 
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -52,6 +53,10 @@ class Job:
     item_index: int = 0
     item_count: int = 1
     failed_items: list = field(default_factory=list)
+    # A plain sentence next to the status: why it paused, or what's missing
+    note: str = None
+    # Photo albums searched for one person: {"match": [file names], "unsure": [...]}
+    matches: dict = None
     created: float = field(default_factory=time.time)
     # Only set by 0.10.0, which moved local downloads to ~/Downloads; kept so
     # those jobs still load and serve their files
@@ -114,8 +119,8 @@ class JobStore:
         Creates a job with its own folder.
 
         Parameters:
-        kind (str): "single" or "batch".
-        dtype (str): "video", "audio" or "tiktok".
+        kind (str): "single", "batch" or "photos".
+        dtype (str): "video", "audio", "tiktok" or "photos".
         options (dict): Download options (resolution, audio_quality, trim, subtitles).
 
         Returns:
@@ -165,6 +170,52 @@ class JobStore:
                 self._save(job)
             return job
 
+    def reopen_album(self, job_id, status):
+        """
+        Takes a stopped photo album that has photos back to work, for one caller only.
+
+        Checking and changing the status together means a double click, or two
+        open pages, can't start the same album twice.
+
+        Parameters:
+        job_id (str): The job id.
+        status (str): The status to give it.
+
+        Returns:
+        bool: True if the caller may now work on the job.
+        """
+        if not is_valid_job_id(job_id):
+            return False
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if (job is None or job.kind != "photos" or job.status not in ("paused", "interrupted")
+                    or not job.item_index):
+                return False
+            job.status, job.note = status, None
+            job.created = time.time()  # a new 24 hours, so it isn't cleaned up while running
+            self._save(job)
+            return True
+
+    def claim_review(self, job_id):
+        """
+        Takes a searched album out of review to zip the picked photos, for one caller only.
+
+        Parameters:
+        job_id (str): The job id.
+
+        Returns:
+        bool: True if the caller may now zip.
+        """
+        if not is_valid_job_id(job_id):
+            return False
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.status != "review":
+                return False
+            job.status = "zipping"
+            self._save(job)
+            return True
+
     def delete(self, job_id):
         """
         Deletes a job and its files.
@@ -205,7 +256,8 @@ class JobStore:
                     shutil.rmtree(path, ignore_errors=True)
                     continue
                 if job.status not in FINAL_STATUSES:
-                    job.status = "interrupted"
+                    # A search that was already done only needs its photos picked again
+                    job.status = "review" if job.matches else "interrupted"
                     self._save(job)
                 self._jobs[job.id] = job
 

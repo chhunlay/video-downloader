@@ -56,6 +56,34 @@
                 <span>Fetching preview…</span>
             </p>
             <button id="toBatch" type="button" class="mode-link" data-action="setMode" data-arg="batch">Paste several links or a playlist</button>
+            <button id="toPhotos" type="button" class="mode-link" data-action="setMode" data-arg="photos">Download Facebook photos</button>
+        </div>
+
+        <!-- Facebook photos -->
+        <div id="photosInput" class="hidden">
+            <label for="photosUrl" class="block mb-2 text-sm font-semibold text-muted">Facebook album or post link</label>
+            <input id="photosUrl" type="text" placeholder="https://www.facebook.com/media/set/?set=…"
+                   autocomplete="off" autocorrect="off" spellcheck="false"
+                   class="url-input w-full py-3.5 px-4 rounded-xl outline-none transition-all">
+            <p class="text-xs text-muted mt-1">Public photos only, up to 1,000. About one a second, so big albums take a while. You can close this page meanwhile.</p>
+            <div id="whoChips" class="grid grid-cols-2 gap-2 mt-3" role="group" aria-label="Which photos">
+                <button type="button" class="chip selected" data-value="all">All photos</button>
+                <button type="button" class="chip" data-value="person">Only one person</button>
+            </div>
+            <div id="facePanel" class="hidden options-panel rounded-2xl p-4 mt-2">
+                <p class="text-xs text-muted">Add 2 to 5 clear photos of their face, with nobody else in them. The app looks through the whole album first, then you download only their photos.</p>
+                <div class="flex flex-wrap items-center gap-2 mt-2">
+                    <div id="faceList" class="face-list"></div>
+                    <button id="faceAdd" type="button" class="history-btn">Add face photos</button>
+                </div>
+                <input id="faceFiles" type="file" accept="image/*" multiple class="hidden" aria-label="Face photos">
+                <p class="text-xs text-faint mt-2">Only for you, or people who are fine with it. Faces are checked on the computer running this app, and the face data is deleted after the search.</p>
+            </div>
+            <button id="photosBtn" type="button" data-action="startDownload" data-arg="photos"
+                    class="action-btn w-full mt-3 flex items-center justify-center gap-2 bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-indigo-500/20">
+                Download all photos
+            </button>
+            <button type="button" class="mode-link" data-action="setMode" data-arg="single">Back to videos</button>
         </div>
 
         <!-- Batch links -->
@@ -211,6 +239,18 @@
         <p id="downloadAnnouncer" class="visually-hidden" role="status"></p>
         <button id="historyMore" type="button" class="hidden history-btn w-full mt-2"></button>
     </div>
+
+    <!-- Checking the photos found of one person -->
+    <dialog id="reviewDialog" class="review-dialog rounded-3xl p-6" aria-labelledby="reviewTitle">
+        <h2 id="reviewTitle" class="font-semibold text-base">Check the photos</h2>
+        <p id="reviewHint" class="text-xs text-muted mt-1"></p>
+        <div id="reviewList"></div>
+        <div class="review-buttons">
+            <button id="reviewDownload" type="button" class="action-btn bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-3 px-4 rounded-xl"></button>
+            <button id="reviewAll" type="button" class="history-btn">Whole album instead</button>
+            <button id="reviewClose" type="button" class="history-btn">Close</button>
+        </div>
+    </dialog>
 
     <!-- Shown only on this Mac, when a newer yt-dlp is out -->
     <div id="updateNotice" class="hidden update-notice" role="status">

@@ -24,6 +24,8 @@ module.
 | `app/access.py` | The access code: who counts as "this Mac", the unlock cookie, wrong-code limit, phone links |
 | `app/linkcheck.py` | Refuses links to private or local addresses and non-web links |
 | `app/downloader.py` | Everything about fetching and converting: info, formats and sizes, download, trim, subtitles, TikTok without watermark, re-encode, cover art, batches |
+| `app/facebook_photos.py` | Facebook albums: which links are allowed, finding the photos with gallery-dl, saving them, plain error messages |
+| `app/faces.py` | Finding one person: the face models (downloaded once, checked by SHA-256), comparing faces, thumbnails |
 | `app/trim_relay.py` | A relay on `127.0.0.1` that lets ffmpeg read YouTube in fast ranged chunks |
 | `app/jobs.py` | Thread-safe job store: `<cache>/<id>/job.json` plus the files, cleaned after 24 h |
 | `app/stats.py` | Appends one line per finished download (time, type, site, size) and sums them |
@@ -56,6 +58,18 @@ module.
 
 Batches run each link in turn, skip and list failures, and zip the rest.
 
+Photo albums (`run_photos()`) have their own single slot (`PHOTO_SLOTS`).
+Facebook shows one photo per page, so finding them takes about a second each.
+Every photo is saved as it's found and `options.last` remembers it. When
+Facebook blocks or the connection drops, the job becomes `paused`;
+`/jobs/<id>/continue` runs it again from there and `/jobs/<id>/finish` zips
+what it has. `JobStore.reopen_album()` lets only one caller do either.
+
+With face photos, the job first reads them (`preparing`), so a bad one fails
+before the album starts. After the album, `find_person()` compares every face
+(`checking`) and the job waits as `review` with its `matches`.
+`/jobs/<id>/select` zips the picked photos.
+
 ## Where things are kept
 
 | What | Where (macOS) |
@@ -64,6 +78,7 @@ Batches run each link in turn, skip and list failures, and zip the rest.
 | Download counts | `~/Library/Application Support/Video Downloader/download-stats.jsonl` (`%APPDATA%` on Windows) |
 | Access code | `~/Library/Application Support/Video Downloader/access-code` (owner-only), unless `ACCESS_CODE` is set |
 | Settings and secrets | `app/.env` (git-ignored); template in `app/.env.example` |
+| Face models | `~/Library/Application Support/Video Downloader/models/`, 39 MB, after the first person search |
 | Site login cookies | `app/cookies.txt` (git-ignored), Netscape format |
 
 ## Settings
@@ -94,6 +109,8 @@ YouTube and DNS are faked.
 | `test_jobs.py`, `test_stats.py` | Job store, cleanup, counting |
 | `test_app.py` | Every route, jobs end to end, tunnel start and stop, security headers |
 | `test_access.py` | Locking, unlocking, the cookie, limits, cross-site posts, phone links |
+| `test_facebook_photos.py` | Album links, reading, saving, pausing, continuing, zipping, limits |
+| `test_faces.py` | Face photos, models, the search, picking, privacy of the face data |
 | `test_ytdlp_update.py` | Version comparison, bad answers, once a day, who sees the notice |
 | `test_linkcheck.py` | Private, local and odd addresses, schemes |
 | `downloads.test.js` | The download list's rules: order, buttons, texts, saving once (`node --test tests/downloads.test.js`) |

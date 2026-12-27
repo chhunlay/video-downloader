@@ -75,3 +75,38 @@ test('formats sizes', () => {
     assert.equal(formatBytes(512), '1 KB');
     assert.equal(formatBytes(3 * 1024 ** 4), '3072 GB');
 });
+
+test('a photo album says how far it is and what is missing', () => {
+    const album = entry('p', {kind: 'photos'});
+    assert.equal(describeDownload(job('downloading', {item_index: 430, item_count: 800}), album), 'Downloading · 430 of 800 photos');
+    assert.equal(describeDownload(job('downloading', {item_index: 1, item_count: 0}), album), 'Downloading · 1 photo');
+    assert.equal(describeDownload(job('downloading'), album), 'Downloading');
+    assert.equal(describeDownload(job('paused', {item_index: 5, item_count: 9, note: 'Wait'}), album), 'Paused · 5 of 9 photos · Wait');
+    assert.equal(describeDownload(job('done', {item_index: 24, item_count: 24}), album), 'Downloaded · 24 photos');
+});
+
+test('an album that stopped partway can go on or be saved as it is', () => {
+    const album = entry('p', {kind: 'photos', fields: {}});
+    assert.equal(isRunning(job('paused')), false);
+    ['paused', 'interrupted'].forEach(s =>
+        assert.deepEqual(rowActions(album, job(s, {item_index: 5})), ['continue', 'finish', 'delete']));
+    assert.deepEqual(rowActions(album, job('interrupted')), ['retry', 'remove']);
+    assert.deepEqual(rowActions(entry('v', {fields: {}}), job('interrupted', {item_index: 5})), ['retry', 'remove']);
+});
+
+test('a person search says which step it is at', () => {
+    const search = entry('p', {kind: 'photos', person: true});
+    const at = {item_index: 60, item_count: 756};
+    assert.equal(describeDownload(job('downloading', at), search), 'Step 1 of 2: getting the album to search it · 60 of 756 photos');
+    assert.equal(describeDownload(job('checking', {item_index: 756, item_count: 756}), search), 'Step 2 of 2: looking for the person · 756 of 756 photos');
+    assert.equal(describeDownload(job('downloading', at), entry('a', {kind: 'photos'})), 'Downloading · 60 of 756 photos');
+});
+
+test('a searched album waits for its photos to be checked', () => {
+    const album = entry('p', {kind: 'photos'});
+    const found = job('review', {item_index: 756, matches: {match: ['a', 'b'], unsure: ['c']}});
+    assert.equal(isRunning(found), false);
+    assert.equal(describeDownload(found, album), 'Ready to check · 2 found · 1 not sure');
+    assert.deepEqual(rowActions(album, found), ['choose', 'delete']);
+    assert.deepEqual(rowActions(album, job('error')), ['remove']);
+});

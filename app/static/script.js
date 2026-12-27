@@ -19,6 +19,7 @@ const ICON_PATHS = {
     audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     tiktok: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
     batch: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    photos: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L6 20"/>',
 };
 
 function icon(name, size = 'h-4 w-4') {
@@ -91,6 +92,9 @@ function updateActions() {
 }
 
 const isTikTok = url => /tiktok\.com/i.test(url);
+// Links that can only be photos; a post or share link may also be a video
+const isFacebookAlbum = url => /^https?:\/\/([\w-]+\.)?facebook\.com\/(media\/set|photo(\.php)?[/?]|[^/?#]+\/photos)/i.test(url);
+const mayHavePhotos = url => /^https?:\/\/([\w-]+\.)?facebook\.com\//i.test(url);
 
 // Buttons fit the link: a single TikTok link downloads without the watermark
 // from the Video button (a note says so); the separate TikTok button is only for batches
@@ -115,8 +119,9 @@ function closePickers() {
 
 function setMode(newMode) {
     mode = newMode;
-    $('singleInput').classList.toggle('hidden', mode === 'batch');
-    $('batchInput').classList.toggle('hidden', mode === 'single');
+    $('singleInput').classList.toggle('hidden', mode !== 'single');
+    $('photosInput').classList.toggle('hidden', mode !== 'photos');
+    $('batchInput').classList.toggle('hidden', mode !== 'batch');
     // Trim and subtitles only make sense for one known video, so batch has no options
     $('optionsToggle').classList.toggle('hidden', mode === 'batch');
     if (mode === 'batch') setOptionsOpen(false);
@@ -124,13 +129,14 @@ function setMode(newMode) {
     closePickers();
     hideResults();
     if (mode === 'single' && $('url').value) $('url').dispatchEvent(new Event('input'));
-    (mode === 'batch' ? $('urls') : $('url')).focus();
+    $({single: 'url', batch: 'urls', photos: 'photosUrl'}[mode]).focus();
 }
 
 // Browsers restore old input on refresh/back, so start clean every time
 function resetForm() {
     $('url').value = '';
     $('urls').value = '';
+    $('photosUrl').value = '';
     updateLinkCount();
     updateInputButtons();
     hideResults();
@@ -272,6 +278,13 @@ $('url').addEventListener('input', () => {
 
     hideResults();
     if (!url) return;
+    if (isFacebookAlbum(url.trim())) {
+        $('url').value = '';
+        updateInputButtons();
+        setMode('photos');
+        $('photosUrl').value = url.trim();
+        return;
+    }
 
     debounceTimer = setTimeout(() => {
         setFetching(true);
@@ -282,7 +295,9 @@ $('url').addEventListener('input', () => {
             setFetching(false);
 
             if (data.error) {
-                showError(data.error);
+                showError(mayHavePhotos(url.trim())
+                    ? `${data.error}. If it has photos, use “Download Facebook photos” below the link`
+                    : data.error);
                 return;
             }
 
@@ -310,6 +325,117 @@ $('url').addEventListener('input', () => {
         });
     }, 500);
 });
+
+$('photosUrl').addEventListener('input', () => setHidden(['errorMessage'], true));
+$('photosUrl').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startDownload('photos');
+});
+
+// ---------- Only one person ----------
+const MAX_FACE_PHOTOS = 5;
+const FACE_PHOTO_SIDE = 900;  // plenty for one face, and five stay under the server's 1 MB limit
+const FACE_PHOTO_BYTES = 190000;
+let who = 'all';
+let facePhotos = [];  // {blob, canvas}
+
+bindChips('whoChips', value => {
+    who = value;
+    $('facePanel').classList.toggle('hidden', who !== 'person');
+    $('photosBtn').textContent = who === 'person' ? 'Find this person' : 'Download all photos';
+    setHidden(['errorMessage'], true);
+});
+
+async function shrinkPhoto(file) {
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, FACE_PHOTO_SIDE / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    let blob;
+    for (const quality of [0.9, 0.75, 0.6, 0.4]) {
+        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (blob.size <= FACE_PHOTO_BYTES) break;
+    }
+    return {blob, canvas};
+}
+
+function renderFacePhotos() {
+    $('faceList').replaceChildren(...facePhotos.map((photo, i) => {
+        const button = element('button', 'face-photo', photo.canvas);
+        button.type = 'button';
+        button.title = 'Remove';
+        button.setAttribute('aria-label', `Remove face photo ${i + 1}`);
+        button.addEventListener('click', () => {
+            facePhotos.splice(i, 1);
+            renderFacePhotos();
+            $('faceAdd').focus();
+        });
+        return button;
+    }));
+    $('faceAdd').disabled = facePhotos.length >= MAX_FACE_PHOTOS;
+}
+
+$('faceAdd').addEventListener('click', () => $('faceFiles').click());
+$('faceFiles').addEventListener('change', async () => {
+    const files = [...$('faceFiles').files];
+    $('faceFiles').value = '';  // picking the same file again must count as a change
+    setHidden(['errorMessage'], true);
+    for (const file of files) {
+        if (facePhotos.length >= MAX_FACE_PHOTOS) {
+            showError(`Only the first ${MAX_FACE_PHOTOS} photos were added`);
+            break;
+        }
+        try {
+            facePhotos.push(await shrinkPhoto(file));
+        } catch (e) {
+            showError(`This browser can't open ${file.name}. Use a JPG or PNG`);
+        }
+    }
+    renderFacePhotos();
+});
+
+// Shows the photos found, so the user can fix the search's mistakes before downloading
+function openReview(entry) {
+    const job = downloadJobs[entry.id];
+    const boxes = [];
+    const section = (title, names, checked) => names.length ? [
+        element('h3', 'text-sm font-bold mt-4 mb-2', `${title} (${names.length})`),
+        element('div', 'review-grid', ...names.map((name, i) => {
+            const box = element('input', '');
+            box.type = 'checkbox';
+            box.checked = checked;
+            box.value = name;
+            box.addEventListener('change', update);
+            boxes.push(box);
+            const image = element('img', '');
+            image.loading = 'lazy';
+            image.src = `/jobs/${entry.id}/photos/${encodeURIComponent(name)}`;
+            image.alt = `${title}, photo ${i + 1}`;
+            return element('label', 'review-photo', box, image);
+        })),
+    ] : [];
+    const picked = () => boxes.filter(b => b.checked).map(b => b.value);
+    function update() {
+        const n = picked().length;
+        $('reviewDownload').textContent = `Download ${n} photo${n === 1 ? '' : 's'}`;
+        $('reviewDownload').disabled = n === 0;
+    }
+    const {match, unsure} = job.matches;
+    $('reviewList').replaceChildren(...section('Found', match, true), ...section('Not sure', unsure, false));
+    $('reviewHint').textContent = match.length + unsure.length
+        ? 'Tick the photos to download. The search makes mistakes, so check both groups.'
+        : 'No photos of this person were found. Try again with clearer, front-facing photos.';
+    update();
+    const send = body => {
+        $('reviewDialog').close();
+        reopenAlbum(entry, 'select', 'zipping', body);
+    };
+    $('reviewDownload').onclick = () => send({photos: picked()});
+    $('reviewAll').onclick = () => send({all: true});
+    $('reviewDialog').showModal();
+}
+$('reviewClose').addEventListener('click', () => $('reviewDialog').close());
 
 // ---------- Resolution picker ----------
 // "Video" opens the picker, or downloads at best quality when there's nothing to pick
@@ -349,6 +475,7 @@ const recentStarts = new Set();  // a double click must not download twice
 
 // The form as /download expects it; kept with the entry so Retry can send it again
 function downloadFields(dtype) {
+    if (mode === 'photos') return {mode, type: 'photos', url: $('photosUrl').value.trim(), who};
     const fields = {
         mode,
         type: dtype,
@@ -374,10 +501,17 @@ function downloadFields(dtype) {
  * Asks the server to start a download.
  * Returns the job id; throws an Error with a message for the page.
  */
-async function requestDownload(fields) {
+async function requestDownload(fields, photos = []) {
     let response, data;
     try {
-        response = await postForm('/download', fields);
+        if (photos.length) {
+            const form = new FormData();
+            Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+            photos.forEach(photo => form.append('faces', photo, 'face.jpg'));
+            response = await fetch('/download', {method: 'POST', body: form});
+        } else {
+            response = await postForm('/download', fields);
+        }
         data = await response.json();
     } catch (err) {
         throw new Error('Could not reach the server');
@@ -388,6 +522,12 @@ async function requestDownload(fields) {
 
 async function startDownload(dtype) {
     const fields = downloadFields(dtype);
+    const onePerson = mode === 'photos' && who === 'person';
+    if (onePerson && !facePhotos.length) {
+        showError('Add at least one photo of the person first');
+        return;
+    }
+    const photos = onePerson ? facePhotos.map(f => f.blob) : [];
     const key = JSON.stringify(fields);
     if (recentStarts.has(key)) return;
     recentStarts.add(key);
@@ -395,11 +535,12 @@ async function startDownload(dtype) {
     // Reading a playlist can take a while, so a row shows up before the server answers
     const entry = {
         id: `starting-${Date.now()}`,
-        title: mode === 'batch' ? '' : previewTitle,
+        title: mode === 'single' ? previewTitle : '',
         dtype,
         kind: mode,
         created: Date.now(),
-        fields,
+        // The face photos aren't kept in the browser, so a person search can't be retried from here
+        ...(onePerson ? {person: true} : {fields}),
     };
     startingEntries.unshift(entry);
     downloadJobs[entry.id] = newJob('starting');
@@ -408,7 +549,7 @@ async function startDownload(dtype) {
     renderDownloads();
 
     try {
-        const id = await requestDownload(fields);
+        const id = await requestDownload(fields, photos);
         downloadJobs[id] = newJob('queued');
         saveEntries([{...entry, id, autosave: true}, ...loadEntries()]);
     } catch (err) {
@@ -489,7 +630,7 @@ function relativeTime(ms) {
 function titleOf(entry) {
     const job = downloadJobs[entry.id];
     if (entry.kind === 'batch') return (job && job.title) || 'Batch';
-    return entry.title || (job && job.title) || 'Download';
+    return entry.title || (job && job.title) || (entry.kind === 'photos' ? 'Facebook photos' : 'Download');
 }
 
 // Deleting a running job stops it on the server and frees its files
@@ -525,7 +666,32 @@ async function retryDownload(entry) {
     schedulePoll(0);
 }
 
+// Goes on with a paused album, zips the photos it has, or zips the picked ones
+async function reopenAlbum(entry, action, status, body) {
+    delete rowMessages[entry.id];
+    try {
+        const response = await fetch(`/jobs/${entry.id}/${action}`, {
+            method: 'POST',
+            ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}),
+        });
+        if (response.ok) {
+            downloadJobs[entry.id] = {...downloadJobs[entry.id], status, note: null};
+            // Saved by itself when it finishes, like a new download
+            saveEntries(loadEntries().map(e => e.id === entry.id ? {...e, autosave: true} : e));
+        } else {
+            delete downloadJobs[entry.id];  // another tab was first, or it expired: ask again
+        }
+    } catch (e) {
+        rowMessages[entry.id] = 'Could not reach the server, try again';
+    }
+    renderDownloads();
+    schedulePoll(0);
+}
+
 const ROW_BUTTONS = {
+    choose: ['Check photos', entry => openReview(entry)],
+    continue: ['Continue', entry => reopenAlbum(entry, 'continue', 'queued')],
+    finish: ['Save now', entry => reopenAlbum(entry, 'finish', 'zipping')],
     cancel: ['Cancel', deleteDownload],
     retry: ['Retry', retryDownload],
     save: ['Save again', entry => saveJobFiles(entry.id, downloadJobs[entry.id].files)],
@@ -573,7 +739,7 @@ function updateRow(row, entry) {
     ].filter(Boolean).join(' · ');
 
     // A sliding bar while there's no real percentage to show
-    const sizeUnknown = running && !job.percent && !job.total_bytes && job.status === 'downloading';
+    const sizeUnknown = running && !job.percent && !job.total_bytes && ['downloading', 'preparing'].includes(job.status);
     row.track.classList.toggle('hidden', !running);
     row.track.classList.toggle('progress-indeterminate', sizeUnknown);
     row.track.setAttribute('aria-label', title);
@@ -606,7 +772,8 @@ function updateRow(row, entry) {
     row.failed.classList.toggle('hidden', failedItems.length === 0);
     if (failedItems.length !== row.failedCount) {
         row.failedCount = failedItems.length;
-        row.failedSummary.textContent = `${failedItems.length} link${failedItems.length === 1 ? '' : 's'} failed`;
+        const what = entry.kind === 'photos' ? 'photo' : 'link';
+        row.failedSummary.textContent = `${failedItems.length} ${what}${failedItems.length === 1 ? '' : 's'} failed`;
         row.failedList.replaceChildren(...failedItems.map(item => element('li', '', `${item.url} — ${item.error}`)));
     }
 }
@@ -724,7 +891,7 @@ async function loadStats() {
         `${s.total} download${s.total === 1 ? '' : 's'}`,
         s.total_bytes > 0 && formatBytes(s.total_bytes),
         `${s.this_week} this week`,
-        `${s.video_percent}% video, ${s.audio_percent}% audio`,
+        `${s.video_percent}% video, ${s.audio_percent}% audio` + (s.photos_percent ? `, ${s.photos_percent}% photos` : ''),
         s.top_site && `${s.top_site} most used`,
     ].filter(Boolean);
 
