@@ -28,6 +28,8 @@ The routes the page (`app/static/script.js`) uses. They're served by
 | `POST` | `/jobs/lookup` | JSON `{"ids": [...]}`, at most 100. `{"jobs": {id: job or null}}`; `null` means deleted or expired. The page sends its unfinished ids every second. |
 | `POST` | `/jobs/<job_id>/continue` | Goes on with a `paused` or `interrupted` photo album. `204`, or `409 {"error"}` when it can't be. |
 | `POST` | `/jobs/<job_id>/finish` | Zips the photos such an album already has. `204` or `409`. |
+| `GET` | `/jobs/<job_id>/photos/<name>` | A small JPEG of a photo in the job's `matches`, else `404`. |
+| `POST` | `/jobs/<job_id>/select` | JSON `{"photos": [names from matches]}` or `{"all": true}`. Zips them. `204`, `400` for a bad pick, `409` when the job isn't in `review`. |
 | `DELETE` | `/jobs/<job_id>` | Deletes a job and its files. `204`, or `404`. |
 | `GET` | `/files/<job_id>/<name>` | Sends one of the job's files as a download. `404` for unknown jobs or names. |
 | `GET` | `/stats` | `{"total", "this_week", "video_percent", "audio_percent", "photos_percent", "top_site", "total_bytes"}` |
@@ -60,6 +62,7 @@ for a playlist link.
 | `urls` | Up to 50 links or a playlist link, one per line (batch) |
 | `resolution` | Max height in pixels, e.g. `720`; empty for the best |
 | `audio_quality` | `128`, `192` (default), `320` or `m4a` |
+| `who`, `faces` | Photos only: `who=person` with 1 to 5 image files as `faces` (multipart, 1 MB in all) searches the album for that person |
 | `trim_start`, `trim_end` | `90`, `1:30` or `1:02:03`; single only |
 | `sub_mode`, `sub_lang` | `off` (default), `srt` or `burn`, and a language code like `en` or `zh-Hans`; single only |
 
@@ -71,7 +74,7 @@ for a playlist link.
   "status": "downloading", "percent": 42,
   "downloaded_bytes": 1048576, "total_bytes": 2500000, "speed": 4200000, "eta": 3,
   "title": "Me at the zoo", "files": [], "error": null,
-  "item_index": 0, "item_count": 1, "failed_items": [], "note": null,
+  "item_index": 0, "item_count": 1, "failed_items": [], "note": null, "matches": null,
   "created": 1766587000.0, "saved_locally": false
 }
 ```
@@ -84,4 +87,6 @@ batch links or photos that failed.
 Photo albums (`kind` and `dtype` `photos`) can also be `paused`, with the
 reason in `note`. `item_index` is the number of photos saved and `item_count`
 how many Facebook lists (`0` when unknown). A finished album's `note` says
-when photos are missing.
+when photos are missing. A search for one person adds `preparing`, `checking`
+and `review`, which waits for `/select` with
+`matches` = `{"match": [names], "unsure": [names]}`.

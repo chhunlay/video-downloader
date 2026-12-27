@@ -17,10 +17,11 @@ import requests
 import yt_dlp
 from urllib.parse import urlsplit
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, send_from_directory
 
 import access
 import facebook_photos
+import faces
 from linkcheck import BlockedLink, check_public_link
 
 from downloader import (
@@ -81,6 +82,7 @@ JOB_SLOTS = threading.BoundedSemaphore(2)
 # keeps Facebook from seeing too many requests
 PHOTO_SLOTS = threading.BoundedSemaphore(1)
 MAX_PHOTOS = 1000
+MAX_FACE_PHOTOS = 5
 
 # New downloads are refused below this much free disk space
 MIN_FREE_BYTES = 2 * 1024 ** 3
@@ -172,7 +174,7 @@ def parse_download_form(form):
     Returns:
     dict: {"mode", "dtype", "url" or "urls", "options"}; options holds
     resolution, audio_quality, trim and subtitles (trim and subtitles are
-    always None in batch mode), or only the url for photos.
+    always None in batch mode), or the url and whether to look for one person, for photos.
 
     Raises:
     ValueError: With a message for the page when a field is invalid.
@@ -183,7 +185,8 @@ def parse_download_form(form):
         if not url:
             raise ValueError("Paste a link first")
         facebook_photos.check_link(url)
-        return {"mode": "photos", "dtype": "photos", "url": url, "options": {"url": url}}
+        person = form.get("who") == "person"
+        return {"mode": "photos", "dtype": "photos", "url": url, "options": {"url": url, "person": person}}
     if dtype not in DTYPES:
         raise ValueError("Unknown download type")
 
@@ -447,6 +450,84 @@ def run_batch(job_id, urls):
     finish_job(job_id, [os.path.join(folder, zip_name)])
 
 
+def _person_folder(job_id):
+    """Where the uploaded photos of the person wait until they've been read."""
+    return os.path.join(store.folder(job_id), "person")
+
+
+def _read_person(job_id):
+    """
+    Turns the uploaded face photos into the numbers to search for, and deletes the photos.
+
+    Parameters:
+    job_id (str): The photos job.
+
+    Raises:
+    faces.FaceError: When the photos can't be used.
+    """
+    job = store.update(job_id, status="preparing")
+    folder = _person_folder(job_id)
+    if job is None or not os.path.isdir(folder):
+        return
+    try:
+        person = faces.FaceFinder().person([os.path.join(folder, name) for name in sorted(os.listdir(folder))])
+        store.update(job_id, options={**job.options, "faces": person})
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def find_person(job_id, note=None):
+    """
+    Looks for the person in the album's saved photos, then waits for the user to check the result.
+
+    The numbers describing the face are deleted as soon as the search is over.
+
+    Parameters:
+    job_id (str): The photos job.
+    note (str/None): What to tell the user about missing photos.
+    """
+    job = store.update(job_id, status="checking", percent=0)
+    if job is None:
+        return
+    folder = os.path.join(store.folder(job_id), "photos")
+    matches = {"match": [], "unsure": []}
+    unreadable = 0
+    try:
+        finder = faces.FaceFinder()
+        names = _saved_photos(folder)
+        for index, name in enumerate(names):
+            if store.get(job_id) is None:
+                return  # deleted
+            try:
+                found = finder.faces(faces.open_photo(os.path.join(folder, name)))
+            except faces.FaceError:
+                unreadable += 1
+                continue
+            alike = faces.similarity(job.options["faces"], found)
+            if alike >= faces.UNSURE:
+                matches["match" if alike >= faces.MATCH else "unsure"].append(name)
+            store.update(job_id, percent=int((index + 1) * 100 / len(names)))
+    except Exception as e:
+        print("Face search failed:", e)
+        message = str(e) if isinstance(e, faces.FaceError) else "The face search stopped. Try continuing"
+        store.update(job_id, status="paused", note=message)
+        return
+    if unreadable:
+        note = " · ".join(filter(None, [note, f"{unreadable} photo{'' if unreadable == 1 else 's'} couldn't be checked"]))
+    options = {key: value for key, value in job.options.items() if key != "faces"}
+    store.update(job_id, status="review", percent=100, matches=matches, note=note, options=options,
+                 created=time.time())  # 24 hours to look at the result
+
+
+def finish_photos(job_id, note=None):
+    """Ends an album: searches it for the person if one was given, else zips everything."""
+    job = store.get(job_id)
+    if job is not None and job.options.get("person"):
+        find_person(job_id, note)
+    else:
+        zip_photos(job_id, note)
+
+
 def _saved_photos(folder):
     """The album's finished photo files, in album order (their names start with the position)."""
     names = os.listdir(folder) if os.path.isdir(folder) else []
@@ -467,6 +548,17 @@ def run_photos(job_id, url):
     job = store.get(job_id)
     if job is None:
         return
+    if job.options.get("person") and not job.options.get("faces"):
+        # Before the album, so a bad face photo is known in seconds and not after 20 minutes
+        try:
+            _read_person(job_id)
+        except Exception as e:
+            print("Reading the face photos failed:", e)
+            store.update(job_id, status="error", error=str(e) if isinstance(e, faces.FaceError)
+                         else "Couldn't read the face photos")
+            return
+        if store.get(job_id) is None:
+            return
     folder = os.path.join(store.folder(job_id), "photos")
     os.makedirs(folder, exist_ok=True)
     store.update(job_id, status="downloading")
@@ -535,16 +627,17 @@ def run_photos(job_id, url):
         note = f"Facebook lists {total}; the rest may be videos or not public"
     elif not note and not total:
         note = "Facebook didn't say how many there are, so some may be missing"
-    zip_photos(job_id, note)
+    finish_photos(job_id, note)
 
 
-def zip_photos(job_id, note=None):
+def zip_photos(job_id, note=None, only=None):
     """
     Zips the photos an album job has saved and finishes the job.
 
     Parameters:
     job_id (str): The photos job.
     note (str/None): What to tell the user about missing photos.
+    only (set/None): The file names to include; None for all.
     """
     job = store.update(job_id, status="zipping")
     if job is None:
@@ -552,20 +645,22 @@ def zip_photos(job_id, note=None):
     folder = os.path.join(store.folder(job_id), "photos")
     # Album titles are other people's text: keep only what's safe in a file name on any system
     title = re.sub(r'[\x00-\x1f\\/:*?"<>|]+', " ", job.title or "").strip(" .")[:80].strip()
-    path = os.path.join(store.folder(job_id), f"{title or 'Facebook photos'}.zip")
+    title = (title or "Facebook photos") + (" (one person)" if only else "")
+    path = os.path.join(store.folder(job_id), f"{title}.zip")
+    names = [name for name in _saved_photos(folder) if only is None or name in only]
     try:
         with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
-            for name in _saved_photos(folder):
+            for name in names:
                 z.write(os.path.join(folder, name), name)
     except Exception as e:
         print("Zipping photos failed:", e)
         if os.path.exists(path):
             os.remove(path)
         # The photos are still there, so the zip can be tried again
-        store.update(job_id, status="paused", note="Couldn't make the zip. Check the free disk space")
+        store.update(job_id, status="review" if job.matches else "paused", note="Couldn't make the zip. Check the free disk space")
         return
     stats.count_download(STATS_FILE, job.options["url"], "photos", os.path.getsize(path))
-    finish_job(job_id, [path], note=note)
+    finish_job(job_id, [path], note=note, matches=None, **({"item_index": len(names)} if only else {}))
     shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -743,7 +838,14 @@ def download():
     if shutil.disk_usage(store.root_dir).free < MIN_FREE_BYTES:
         return jsonify({"error": "The server is low on disk space, try again later"}), 503
 
+    face_photos = request.files.getlist("faces") if parsed["options"].get("person") else []
+    if parsed["options"].get("person") and not 1 <= len(face_photos) <= MAX_FACE_PHOTOS:
+        return jsonify({"error": f"Add 1 to {MAX_FACE_PHOTOS} photos of the person's face"}), 400
+
     job = store.create(parsed["mode"], parsed["dtype"], parsed["options"])
+    for number, photo in enumerate(face_photos, 1):
+        os.makedirs(_person_folder(job.id), exist_ok=True)
+        photo.save(os.path.join(_person_folder(job.id), str(number)))
     if parsed["mode"] == "batch":
         worker, target = run_batch, parsed["urls"]
     elif parsed["mode"] == "photos":
@@ -867,7 +969,7 @@ def continue_album(job_id):
 @app.route("/jobs/<job_id>/finish", methods=["POST"])
 def finish_album(job_id):
     """
-    Zips the photos a paused or interrupted album already has.
+    Zips the photos a paused or interrupted album already has, or searches them for the person.
 
     Parameters:
     job_id (str): The job id.
@@ -877,7 +979,62 @@ def finish_album(job_id):
     """
     if not store.reopen_album(job_id, "zipping"):
         return jsonify({"error": "This album has no photos to save"}), 409
-    threading.Thread(target=zip_photos, args=(job_id, "Not the whole album")).start()
+    threading.Thread(target=finish_photos, args=(job_id, "Not the whole album")).start()
+    return "", 204
+
+
+@app.route("/jobs/<job_id>/photos/<name>")
+def review_photo(job_id, name):
+    """
+    Sends a small version of a photo the user is asked to check.
+
+    Parameters:
+    job_id (str): The job id.
+    name (str): One of the names in the job's matches.
+
+    Returns:
+    Response: A JPEG, or 404 for anything that isn't up for review.
+    """
+    job = store.get(job_id)
+    if job is None or not job.matches or name not in job.matches["match"] + job.matches["unsure"]:
+        abort(404)
+    try:
+        small = faces.thumbnail(os.path.join(store.folder(job_id), "photos", name))
+    except faces.FaceError:
+        abort(404)
+    response = send_file(small, mimetype="image/jpeg")
+    response.headers["Cache-Control"] = "private, max-age=3600"
+    return response
+
+
+@app.route("/jobs/<job_id>/select", methods=["POST"])
+def select_photos(job_id):
+    """
+    Zips the photos picked from a person search.
+
+    The JSON body is {"photos": [names]}, or {"all": true} for the whole album.
+
+    Parameters:
+    job_id (str): The job id.
+
+    Returns:
+    Response: 204, 400 when nothing valid is picked, or 409 when the job isn't up for review.
+    """
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    job = store.get(job_id)
+    if job is None or not job.matches:
+        return jsonify({"error": "These photos can't be picked any more"}), 409
+    only = None
+    if body.get("all") is not True:
+        picked = body.get("photos")
+        offered = set(job.matches["match"] + job.matches["unsure"])
+        only = {name for name in picked if isinstance(name, str)} if isinstance(picked, list) else set()
+        if not only or not only <= offered:
+            return jsonify({"error": "Pick at least one photo"}), 400
+    if not store.claim_review(job_id):
+        return jsonify({"error": "These photos can't be picked any more"}), 409
+    threading.Thread(target=zip_photos, args=(job_id, job.note, only)).start()
     return "", 204
 
 

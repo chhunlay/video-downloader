@@ -5,6 +5,15 @@ release and ordered newest first. Releases have git tags from v0.21.0 on;
 earlier versions are inferred from the commit history to give each meaningful
 batch of work its own entry.
 
+## [0.24.0] - 2026-12-27
+### Added
+- **Only one person:** add 1 to 5 photos of someone's face and the app finds
+  the Facebook album photos they're in. You check *Found* and *Not sure*
+  before downloading one zip.
+### Security
+- Faces are compared on this computer. The face photos and face data are
+  deleted as soon as they're no longer needed and never sent to the page.
+
 ## [0.23.0] - 2026-12-27
 ### Added
 - **Facebook photos:** paste a public album, post or page's Photos link and
