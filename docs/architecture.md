@@ -27,6 +27,7 @@ module.
 | `app/trim_relay.py` | A relay on `127.0.0.1` that lets ffmpeg read YouTube in fast ranged chunks |
 | `app/jobs.py` | Thread-safe job store: `<cache>/<id>/job.json` plus the files, cleaned after 24 h |
 | `app/stats.py` | Appends one line per finished download (time, type, site, size) and sums them |
+| `app/ytdlp_update.py` | Asks pypi.org for the newest yt-dlp, at most once a day, for the page's update notice |
 | `app/telegram_bot.py` | The bot: quality buttons (only sizes Telegram can send, from `downloader.download_size()`), progress, upload, `ALLOWED_USERS` |
 | `app/desktop_app.py` | Starts Flask on `127.0.0.1` and opens it in a native window |
 | `app/templates/`, `app/static/` | The page (`index.html`, `downloads.js` with the list's rules, `script.js`, `style.css`, built `tailwind.css`) and the code page (`locked.html`, `locked.css`) |
@@ -93,6 +94,7 @@ YouTube and DNS are faked.
 | `test_jobs.py`, `test_stats.py` | Job store, cleanup, counting |
 | `test_app.py` | Every route, jobs end to end, tunnel start and stop, security headers |
 | `test_access.py` | Locking, unlocking, the cookie, limits, cross-site posts, phone links |
+| `test_ytdlp_update.py` | Version comparison, bad answers, once a day, who sees the notice |
 | `test_linkcheck.py` | Private, local and odd addresses, schemes |
 | `downloads.test.js` | The download list's rules: order, buttons, texts, saving once (`node --test tests/downloads.test.js`) |
 | `test_telegram_bot.py`, `test_desktop_app.py` | Bot helpers, `ALLOWED_USERS`, the desktop wrapper |
