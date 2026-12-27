@@ -26,9 +26,11 @@ The routes the page (`app/static/script.js`) uses. They're served by
 | `POST` | `/info` | Form `url`. The preview: see below. |
 | `POST` | `/download` | Starts a download. `200 {"job_id"}`, `400 {"error"}` for bad input, `503` when the disk has under 2 GB free. |
 | `POST` | `/jobs/lookup` | JSON `{"ids": [...]}`, at most 100. `{"jobs": {id: job or null}}`; `null` means deleted or expired. The page sends its unfinished ids every second. |
+| `POST` | `/jobs/<job_id>/continue` | Goes on with a `paused` or `interrupted` photo album. `204`, or `409 {"error"}` when it can't be. |
+| `POST` | `/jobs/<job_id>/finish` | Zips the photos such an album already has. `204` or `409`. |
 | `DELETE` | `/jobs/<job_id>` | Deletes a job and its files. `204`, or `404`. |
 | `GET` | `/files/<job_id>/<name>` | Sends one of the job's files as a download. `404` for unknown jobs or names. |
-| `GET` | `/stats` | `{"total", "this_week", "video_percent", "audio_percent", "top_site", "total_bytes"}` |
+| `GET` | `/stats` | `{"total", "this_week", "video_percent", "audio_percent", "photos_percent", "top_site", "total_bytes"}` |
 | `GET` | `/yt-dlp-update` | `{"latest": null}`, or `{"installed", "latest", "command"}` when a newer yt-dlp is out. Always `null` for other devices and in the Windows app. |
 
 ### `POST /info`
@@ -53,7 +55,7 @@ for a playlist link.
 | Field | Values |
 |---|---|
 | `type` | `video`, `audio` or `tiktok` (no watermark) |
-| `mode` | `single` (default) or `batch` |
+| `mode` | `single` (default), `batch`, or `photos` (only `url` is used: a Facebook album, post or photo) |
 | `url` | The link (single) |
 | `urls` | Up to 50 links or a playlist link, one per line (batch) |
 | `resolution` | Max height in pixels, e.g. `720`; empty for the best |
@@ -69,7 +71,7 @@ for a playlist link.
   "status": "downloading", "percent": 42,
   "downloaded_bytes": 1048576, "total_bytes": 2500000, "speed": 4200000, "eta": 3,
   "title": "Me at the zoo", "files": [], "error": null,
-  "item_index": 0, "item_count": 1, "failed_items": [],
+  "item_index": 0, "item_count": 1, "failed_items": [], "note": null,
   "created": 1766587000.0, "saved_locally": false
 }
 ```
@@ -77,4 +79,9 @@ for a playlist link.
 `status` goes `queued` → `downloading` → (`zipping` for batches) → `done`,
 `error` or `interrupted` (the server stopped). `files` lists names for
 `/files/<id>/<name>` once done; `failed_items` lists `{"url", "error"}` for
-batch links that failed.
+batch links or photos that failed.
+
+Photo albums (`kind` and `dtype` `photos`) can also be `paused`, with the
+reason in `note`. `item_index` is the number of photos saved and `item_count`
+how many Facebook lists (`0` when unknown). A finished album's `note` says
+when photos are missing.
