@@ -1,9 +1,15 @@
 # Changelog
 
 All notable changes to this project are documented in this file, grouped by
-release and ordered oldest to newest. The project has no formal version tags
-in git, so versions here are inferred from the commit history to give each
-meaningful batch of work its own entry.
+release and ordered newest first. Releases have git tags from v0.21.0 on;
+earlier versions are inferred from the commit history to give each meaningful
+batch of work its own entry.
+
+## [0.22.0] - 2026-12-27
+### Added
+- The page warns when a newer yt-dlp is out, with a button that copies the
+  update command. Only the computer running the app sees it. The app asks
+  pypi.org for the newest version, at most once a day while it runs.
 
 ## [0.21.0] - 2026-12-26
 ### Changed

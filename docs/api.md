@@ -29,6 +29,7 @@ The routes the page (`app/static/script.js`) uses. They're served by
 | `DELETE` | `/jobs/<job_id>` | Deletes a job and its files. `204`, or `404`. |
 | `GET` | `/files/<job_id>/<name>` | Sends one of the job's files as a download. `404` for unknown jobs or names. |
 | `GET` | `/stats` | `{"total", "this_week", "video_percent", "audio_percent", "top_site", "total_bytes"}` |
+| `GET` | `/yt-dlp-update` | `{"latest": null}`, or `{"installed", "latest", "command"}` when a newer yt-dlp is out. Always `null` for other devices and in the Windows app. |
 
 ### `POST /info`
 

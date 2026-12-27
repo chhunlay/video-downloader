@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.21.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.22.0-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -76,6 +76,9 @@ Web app:
 - **Download counts** - under the page: `128 downloads · 4.2 GB ·
   14 this week · 70% video, 30% audio · YouTube most used` ("No downloads
   yet" before the first one). Telegram bot downloads count too.
+- **Update warning** - when a newer yt-dlp is out, the page says so on the
+  computer running the app, with a button that copies the update command. Old
+  versions stop working when sites change. See [Updating yt-dlp](#updating-yt-dlp).
 
 ## Requirements
 
@@ -136,6 +139,17 @@ python app.py --tunnel
 
 It prints one `*.trycloudflare.com` address and closes it when the app
 stops. The server doesn't auto-reload: restart it after changing the code.
+
+### Updating yt-dlp
+
+When the page says yt-dlp is out of date, click **Copy update command**, paste
+it in Terminal, press Return, then restart the app (and the Telegram bot, if
+it's running). The command updates the copy inside `app/.venv`.
+
+To know this, the app asks pypi.org for yt-dlp's newest version when the page
+opens, at most once a day while it runs (an hour after a failed try). The
+request says nothing about you or your videos. The Windows `.exe` doesn't
+check: it has to be rebuilt to update.
 
 ### Access code for other devices
 
@@ -335,6 +349,7 @@ app/
   linkcheck.py           Refuses links to private or local addresses
   jobs.py                Per-download jobs: one folder + job.json each, 24 h cleanup
   stats.py               Download counts under the page (web app + Telegram bot)
+  ytdlp_update.py        Checks pypi.org for a newer yt-dlp
   version.py             App version shown in the page footer (matches CHANGELOG.md)
   telegram_bot.py        Telegram bot
   downloader.py          Shared yt-dlp/ffmpeg download + re-encode logic
