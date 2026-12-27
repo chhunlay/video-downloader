@@ -1,7 +1,7 @@
 // The download list's rules, with no page access so Node can test them
 // (tests/downloads.test.js). Loaded before script.js, which draws the list.
 
-const FINAL_STATUSES = ['done', 'error', 'interrupted', 'paused'];
+const FINAL_STATUSES = ['done', 'error', 'interrupted', 'paused', 'review'];
 
 const STATUS_LABELS = {
     starting: 'Starting…',  // only on the page: the server hasn't answered yet
@@ -14,6 +14,9 @@ const STATUS_LABELS = {
     error: 'Failed',
     interrupted: 'Interrupted',
     paused: 'Paused',
+    preparing: 'Reading the face photos (the first time takes a few minutes)',
+    checking: 'Looking for the person',
+    review: 'Ready to check',
 };
 
 function formatBytes(bytes) {
@@ -74,7 +77,9 @@ function describeDownload(job, entry = {}) {
     if (entry.kind === 'batch' && isRunning(job) && job.item_count > 1) {
         parts.push(`${job.item_index + 1} / ${job.item_count}`);
     }
-    if (entry.kind === 'photos' && job.item_index && job.status !== 'queued') {
+    if (job.status === 'review') {
+        parts.push(`${job.matches.match.length} found`, `${job.matches.unsure.length} not sure`);
+    } else if (entry.kind === 'photos' && job.item_index && job.status !== 'queued') {
         // item_count is 0 while Facebook hasn't said how many there are
         const count = job.status === 'done' ? job.item_index
             : job.item_count ? `${job.item_index} of ${job.item_count}` : job.item_index;
@@ -97,6 +102,7 @@ function rowActions(entry, job) {
     if (job.status === 'starting') return [];  // nothing to cancel until the server has a job
     if (isRunning(job)) return ['cancel'];
     if (job.status === 'done') return ['save', 'delete'];
+    if (job.status === 'review') return ['choose', 'delete'];
     if (canContinue(entry, job)) return ['continue', 'finish', 'delete'];
     return entry.fields ? ['retry', 'remove'] : ['remove'];
 }
