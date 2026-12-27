@@ -737,6 +737,35 @@ async function loadStats() {
     }));
 }
 
+// ---------- yt-dlp update ----------
+/** Shows a notice when a newer yt-dlp is out; stays hidden if that can't be checked. */
+async function loadUpdateNotice() {
+    let update;
+    try {
+        const response = await fetch('/yt-dlp-update');
+        if (!response.ok) return;
+        update = await response.json();
+    } catch (e) {
+        return;
+    }
+    if (!update.latest) return;
+    $('updateCommand').textContent = update.command;
+    $('updateNotice').classList.remove('hidden');
+    $('updateText').textContent =
+        `yt-dlp is out of date (${update.installed}, newest is ${update.latest}). Downloads may stop working until you update it.`;
+}
+
+/** Copies the update command; shows it to copy by hand if the browser refuses. */
+async function copyUpdateCommand() {
+    try {
+        await navigator.clipboard.writeText($('updateCommand').textContent);
+        $('updateCopy').textContent = 'Copied';
+    } catch (e) {
+        $('updateCommand').classList.remove('hidden');
+    }
+    $('updateHelp').classList.remove('hidden');
+}
+
 // ---------- Shared links ----------
 // First http(s) link in a ?url= or ?text= value (phones may share "Title https://...")
 function sharedLinkFrom(search) {
@@ -765,6 +794,7 @@ window.addEventListener('pageshow', () => {
 renderDownloads();
 schedulePoll(0);
 loadStats();
+loadUpdateNotice();
 
 
 // Buttons name their action in data-action (and data-arg), instead of inline
@@ -781,6 +811,7 @@ const ACTIONS = {
     startDownload: (dtype) => startDownload(dtype),
     selectAudioQuality: (quality) => selectAudioQuality(quality),
     selectResolution: (height) => selectResolution(height),
+    copyUpdateCommand: () => copyUpdateCommand(),
 };
 
 document.addEventListener('click', (e) => {
