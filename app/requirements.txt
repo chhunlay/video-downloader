@@ -5,7 +5,7 @@ gallery-dl==1.32.23
 pillow==13.0.0
 opencv-python-headless==5.1.0.95
 numpy==2.5.5
-requests==2.33.1
+requests==2.34.2
 pywebview==6.2.1
 pyinstaller==6.11.1
 python-telegram-bot==21.10
