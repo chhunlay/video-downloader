@@ -5,6 +5,16 @@ release and ordered newest first. Releases have git tags from v0.21.0 on;
 earlier versions are inferred from the commit history to give each meaningful
 batch of work its own entry.
 
+## [0.23.0] - 2026-12-27
+### Added
+- **Facebook photos:** paste a public album, post or page's Photos link and
+  get every photo (up to 1,000) in one zip. Albums run beside video downloads
+  and show how many photos are done.
+- An album that Facebook blocks partway, or that loses the connection, pauses
+  and keeps its photos: **Continue** goes on from the last one and **Save now**
+  zips what's there. The row says when photos are missing.
+- The counts under the page include photos.
+
 ## [0.22.0] - 2026-12-27
 ### Added
 - The page warns when a newer yt-dlp is out, with a button that copies the

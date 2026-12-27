@@ -284,6 +284,8 @@ select.url-input option {
     margin-left: auto;
 }
 .download-buttons:empty { display: none; }
+/* Three buttons would squeeze the text next to them */
+.download-buttons:has(:nth-child(3)) { width: 100%; justify-content: flex-end; }
 /* Fixed-width digits so the line doesn't jitter while numbers change */
 .download-meta {
     font-variant-numeric: tabular-nums;

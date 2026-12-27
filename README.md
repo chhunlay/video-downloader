@@ -4,7 +4,7 @@
 
 **Download YouTube and TikTok videos, watermark-free and ready to re-post, from the web or Telegram.**
 
-[![Version](https://img.shields.io/badge/version-0.22.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.23.0-blue)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.12.12-FF0000?logo=youtube&logoColor=white)](https://github.com/yt-dlp/yt-dlp)
@@ -57,6 +57,9 @@ Web app:
   `.srt` next to the video or burn it into the picture (Khmer included).
 - **Batch / playlist** - paste up to 50 links, or a playlist link, and
   get them back as one `.zip`. Links that fail are skipped and listed.
+- **Facebook photos** - paste a public album, post or page's Photos link and
+  get every photo in one `.zip`. If Facebook stops partway, **Continue** goes
+  on from the last photo. See [Facebook photos](#facebook-photos).
 - **Download list** - start several downloads without waiting: each has its
   own row with a progress bar, size, speed and time left
   (`38 MB of 120 MB · 4.2 MB/s · 0:35 left`) and a **Cancel** button. Two run
@@ -139,6 +142,31 @@ python app.py --tunnel
 
 It prints one `*.trycloudflare.com` address and closes it when the app
 stops. The server doesn't auto-reload: restart it after changing the code.
+
+### Facebook photos
+
+Tap **Download Facebook photos**, paste the link and click **Download all
+photos**. An album link pasted in the normal box switches there by itself.
+
+| Link | Gets |
+|---|---|
+| Album: `facebook.com/media/set/?set=...` | The whole album |
+| Post: `facebook.com/<name>/posts/...` or a `share/p/` link | That post's photos |
+| Photo: `facebook.com/photo/?fbid=...&set=...` | The whole album it's in; without `set=`, that one photo |
+| Page: `facebook.com/<name>/photos` | The page's recent photos, often not all of them: use its album links instead |
+
+- **Public photos only.** The app doesn't log in to Facebook.
+- **About one photo a second**, up to 1,000 per download. Albums run one at a
+  time and never hold up videos. The computer has to stay awake.
+- **Paused?** Facebook sometimes stops showing photos for a while. The ones
+  you have are kept for 24 hours: **Continue** goes on from there, **Save now**
+  zips them as they are.
+- If there are fewer photos than Facebook lists, the row says so. Videos in an
+  album are skipped.
+- Only download photos you're allowed to use.
+
+It relies on [gallery-dl](https://github.com/mikf/gallery-dl), which may need
+an update (`pip install -U gallery-dl`) when Facebook changes its pages.
 
 ### Updating yt-dlp
 
@@ -347,6 +375,7 @@ app/
   app.py                 Flask web app: routes, jobs, access gate, security headers
   access.py              Access code for other devices
   linkcheck.py           Refuses links to private or local addresses
+  facebook_photos.py     Finds and saves the photos of a Facebook album or post
   jobs.py                Per-download jobs: one folder + job.json each, 24 h cleanup
   stats.py               Download counts under the page (web app + Telegram bot)
   ytdlp_update.py        Checks pypi.org for a newer yt-dlp

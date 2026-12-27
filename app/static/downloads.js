@@ -1,7 +1,7 @@
 // The download list's rules, with no page access so Node can test them
 // (tests/downloads.test.js). Loaded before script.js, which draws the list.
 
-const FINAL_STATUSES = ['done', 'error', 'interrupted'];
+const FINAL_STATUSES = ['done', 'error', 'interrupted', 'paused'];
 
 const STATUS_LABELS = {
     starting: 'Starting…',  // only on the page: the server hasn't answered yet
@@ -13,6 +13,7 @@ const STATUS_LABELS = {
     done: 'Downloaded',
     error: 'Failed',
     interrupted: 'Interrupted',
+    paused: 'Paused',
 };
 
 function formatBytes(bytes) {
@@ -73,9 +74,21 @@ function describeDownload(job, entry = {}) {
     if (entry.kind === 'batch' && isRunning(job) && job.item_count > 1) {
         parts.push(`${job.item_index + 1} / ${job.item_count}`);
     }
+    if (entry.kind === 'photos' && job.item_index && job.status !== 'queued') {
+        // item_count is 0 while Facebook hasn't said how many there are
+        const count = job.status === 'done' ? job.item_index
+            : job.item_count ? `${job.item_index} of ${job.item_count}` : job.item_index;
+        parts.push(`${count} photo${count === 1 ? '' : 's'}`);
+    }
     parts.push(progressDetail(job));
     if (job.status === 'done' && job.failed_items.length) parts.push(`${job.failed_items.length} skipped`);
+    if (job.note) parts.push(job.note);
     return parts.filter(Boolean).join(' · ');
+}
+
+// An album that stopped partway keeps its photos: go on, or take what's there
+function canContinue(entry, job) {
+    return entry.kind === 'photos' && ['paused', 'interrupted'].includes(job.status) && job.item_index > 0;
 }
 
 function rowActions(entry, job) {
@@ -84,6 +97,7 @@ function rowActions(entry, job) {
     if (job.status === 'starting') return [];  // nothing to cancel until the server has a job
     if (isRunning(job)) return ['cancel'];
     if (job.status === 'done') return ['save', 'delete'];
+    if (canContinue(entry, job)) return ['continue', 'finish', 'delete'];
     return entry.fields ? ['retry', 'remove'] : ['remove'];
 }
 

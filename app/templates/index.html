@@ -56,6 +56,21 @@
                 <span>Fetching preview…</span>
             </p>
             <button id="toBatch" type="button" class="mode-link" data-action="setMode" data-arg="batch">Paste several links or a playlist</button>
+            <button id="toPhotos" type="button" class="mode-link" data-action="setMode" data-arg="photos">Download Facebook photos</button>
+        </div>
+
+        <!-- Facebook photos -->
+        <div id="photosInput" class="hidden">
+            <label for="photosUrl" class="block mb-2 text-sm font-semibold text-muted">Facebook album or post link</label>
+            <input id="photosUrl" type="text" placeholder="https://www.facebook.com/media/set/?set=…"
+                   autocomplete="off" autocorrect="off" spellcheck="false"
+                   class="url-input w-full py-3.5 px-4 rounded-xl outline-none transition-all">
+            <p class="text-xs text-muted mt-1">Public photos only, up to 1,000. About one a second, so big albums take a while. You can close this page meanwhile.</p>
+            <button type="button" data-action="startDownload" data-arg="photos"
+                    class="action-btn w-full mt-3 flex items-center justify-center gap-2 bg-indigo-500 hover:bg-indigo-400 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-indigo-500/20">
+                Download all photos
+            </button>
+            <button type="button" class="mode-link" data-action="setMode" data-arg="single">Back to videos</button>
         </div>
 
         <!-- Batch links -->

@@ -13,12 +13,14 @@ import threading
 import time
 import zipfile
 
+import requests
 import yt_dlp
 from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory
 
 import access
+import facebook_photos
 from linkcheck import BlockedLink, check_public_link
 
 from downloader import (
@@ -75,6 +77,10 @@ _SUB_LANG_RE = re.compile(r"[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,10})*")
 
 # At most this many downloads run at once; the rest wait as "queued"
 JOB_SLOTS = threading.BoundedSemaphore(2)
+# Albums take many minutes, so they never make a video wait; one at a time also
+# keeps Facebook from seeing too many requests
+PHOTO_SLOTS = threading.BoundedSemaphore(1)
+MAX_PHOTOS = 1000
 
 # New downloads are refused below this much free disk space
 MIN_FREE_BYTES = 2 * 1024 ** 3
@@ -166,12 +172,18 @@ def parse_download_form(form):
     Returns:
     dict: {"mode", "dtype", "url" or "urls", "options"}; options holds
     resolution, audio_quality, trim and subtitles (trim and subtitles are
-    always None in batch mode).
+    always None in batch mode), or only the url for photos.
 
     Raises:
     ValueError: With a message for the page when a field is invalid.
     """
     dtype = form.get("type")
+    if form.get("mode") == "photos":
+        url = (form.get("url") or "").strip()
+        if not url:
+            raise ValueError("Paste a link first")
+        facebook_photos.check_link(url)
+        return {"mode": "photos", "dtype": "photos", "url": url, "options": {"url": url}}
     if dtype not in DTYPES:
         raise ValueError("Unknown download type")
 
@@ -435,17 +447,139 @@ def run_batch(job_id, urls):
     finish_job(job_id, [os.path.join(folder, zip_name)])
 
 
+def _saved_photos(folder):
+    """The album's finished photo files, in album order (their names start with the position)."""
+    names = os.listdir(folder) if os.path.isdir(folder) else []
+    return sorted(name for name in names if not name.endswith(".part"))
+
+
+def run_photos(job_id, url):
+    """
+    Saves an album's photos one by one, then zips them.
+
+    When Facebook stops showing photos, or the connection is lost, the job is
+    paused with what it has. Running it again goes on from the last photo.
+
+    Parameters:
+    job_id (str): The photos job.
+    url (str): The album, post or photo link.
+    """
+    job = store.get(job_id)
+    if job is None:
+        return
+    folder = os.path.join(store.folder(job_id), "photos")
+    os.makedirs(folder, exist_ok=True)
+    store.update(job_id, status="downloading")
+    known = {os.path.splitext(name)[0].split("_", 1)[1] for name in _saved_photos(folder)}
+    count = len(known)
+    failed = list(job.failed_items)
+    last = job.options.get("last") if count else None
+    total = job.item_count if count else 0
+    note = None
+
+    try:
+        while True:
+            before = count
+            album = facebook_photos.Album(url, resume=tuple(last) if last else None, known=known)
+            for photo in album:
+                if store.get(job_id) is None:
+                    return  # deleted; run_job removes the folder
+                if count >= MAX_PHOTOS:
+                    note = f"Stopped at {MAX_PHOTOS} photos, the most for one download"
+                    break
+                if shutil.disk_usage(store.root_dir).free < MIN_FREE_BYTES:
+                    raise facebook_photos.AlbumStopped("The disk is almost full. Free some space, then continue")
+                total = total or album.total or 0
+                name = f"{count + 1:04d}_{photo['id']}.{photo['extension']}"
+                try:
+                    facebook_photos.save_photo(photo["url"], os.path.join(folder, name))
+                except (requests.ConnectionError, requests.Timeout) as e:
+                    # Offline: pausing keeps this photo for later, skipping would lose it
+                    raise facebook_photos.AlbumStopped(facebook_photos.UNREACHABLE) from e
+                except (OSError, ValueError):
+                    link = f"https://www.facebook.com/photo/?fbid={photo['id']}"
+                    # Looking again, or continuing, can meet the same photo twice
+                    if all(item["url"] != link for item in failed):
+                        failed.append({"url": link, "error": "Couldn't save this photo"})
+                    store.update(job_id, failed_items=list(failed))
+                    continue
+                count += 1
+                known.add(photo["id"])
+                last = [photo["id"], photo["set_id"]]
+                store.update(job_id, title=job.title or photo["title"] or "Facebook photos",
+                             item_index=count, item_count=max(total, count) if total else 0,
+                             percent=min(int(count * 95 / total), 95) if total else 0,
+                             options={**job.options, "last": last})
+            # Facebook sometimes ends an album early: look again from the last photo until nothing new comes
+            if note or count == before or count + len(failed) >= total:
+                break
+    except facebook_photos.AlbumStopped as e:
+        if count:
+            store.update(job_id, status="paused", note=str(e))
+        else:
+            store.update(job_id, status="error", error=str(e))
+        return
+    except Exception as e:
+        print("Album download failed:", e)
+        if count:
+            store.update(job_id, status="paused", note="Something went wrong. Try continuing")
+        else:
+            store.update(job_id, status="error", error=friendly_error(e))
+        return
+
+    if not count:
+        store.update(job_id, status="error", error="None of the photos could be saved")
+        return
+    if not note and count + len(failed) < min(total, MAX_PHOTOS):
+        # Never pass off a short album as complete
+        note = f"Facebook lists {total}; the rest may be videos or not public"
+    elif not note and not total:
+        note = "Facebook didn't say how many there are, so some may be missing"
+    zip_photos(job_id, note)
+
+
+def zip_photos(job_id, note=None):
+    """
+    Zips the photos an album job has saved and finishes the job.
+
+    Parameters:
+    job_id (str): The photos job.
+    note (str/None): What to tell the user about missing photos.
+    """
+    job = store.update(job_id, status="zipping")
+    if job is None:
+        return
+    folder = os.path.join(store.folder(job_id), "photos")
+    # Album titles are other people's text: keep only what's safe in a file name on any system
+    title = re.sub(r'[\x00-\x1f\\/:*?"<>|]+', " ", job.title or "").strip(" .")[:80].strip()
+    path = os.path.join(store.folder(job_id), f"{title or 'Facebook photos'}.zip")
+    try:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+            for name in _saved_photos(folder):
+                z.write(os.path.join(folder, name), name)
+    except Exception as e:
+        print("Zipping photos failed:", e)
+        if os.path.exists(path):
+            os.remove(path)
+        # The photos are still there, so the zip can be tried again
+        store.update(job_id, status="paused", note="Couldn't make the zip. Check the free disk space")
+        return
+    stats.count_download(STATS_FILE, job.options["url"], "photos", os.path.getsize(path))
+    finish_job(job_id, [path], note=note)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def run_job(worker, job_id, target):
     """
     Runs a worker once a download slot is free, then tidies up if the job was deleted meanwhile.
 
     Parameters:
-    worker (callable): run_single or run_batch.
+    worker (callable): run_single, run_batch or run_photos.
     job_id (str): The job.
     target (str/list): The link (single) or links (batch).
     """
     try:
-        with JOB_SLOTS:
+        with PHOTO_SLOTS if worker is run_photos else JOB_SLOTS:
             worker(job_id, target)
     finally:
         # yt-dlp recreates its output folder, so a deleted job can leave one behind
@@ -612,6 +746,8 @@ def download():
     job = store.create(parsed["mode"], parsed["dtype"], parsed["options"])
     if parsed["mode"] == "batch":
         worker, target = run_batch, parsed["urls"]
+    elif parsed["mode"] == "photos":
+        worker, target = run_photos, parsed["url"]
     else:
         worker, target = run_single, parsed["url"]
     threading.Thread(target=run_job, args=(worker, job.id, target)).start()
@@ -707,6 +843,41 @@ def delete_job(job_id):
     """
     if not store.delete(job_id):
         abort(404)
+    return "", 204
+
+
+@app.route("/jobs/<job_id>/continue", methods=["POST"])
+def continue_album(job_id):
+    """
+    Goes on with a paused or interrupted photo album from its last photo.
+
+    Parameters:
+    job_id (str): The job id.
+
+    Returns:
+    Response: 204, or 409 when there's nothing to continue.
+    """
+    if not store.reopen_album(job_id, "queued"):
+        return jsonify({"error": "This album can't be continued"}), 409
+    target = store.get(job_id).options["url"]
+    threading.Thread(target=run_job, args=(run_photos, job_id, target)).start()
+    return "", 204
+
+
+@app.route("/jobs/<job_id>/finish", methods=["POST"])
+def finish_album(job_id):
+    """
+    Zips the photos a paused or interrupted album already has.
+
+    Parameters:
+    job_id (str): The job id.
+
+    Returns:
+    Response: 204, or 409 when there are no photos to zip.
+    """
+    if not store.reopen_album(job_id, "zipping"):
+        return jsonify({"error": "This album has no photos to save"}), 409
+    threading.Thread(target=zip_photos, args=(job_id, "Not the whole album")).start()
     return "", 204
 
 
