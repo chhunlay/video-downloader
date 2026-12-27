@@ -94,6 +94,14 @@ test('an album that stopped partway can go on or be saved as it is', () => {
     assert.deepEqual(rowActions(entry('v', {fields: {}}), job('interrupted', {item_index: 5})), ['retry', 'remove']);
 });
 
+test('a person search says which step it is at', () => {
+    const search = entry('p', {kind: 'photos', person: true});
+    const at = {item_index: 60, item_count: 756};
+    assert.equal(describeDownload(job('downloading', at), search), 'Step 1 of 2: getting the album to search it · 60 of 756 photos');
+    assert.equal(describeDownload(job('checking', {item_index: 756, item_count: 756}), search), 'Step 2 of 2: looking for the person · 756 of 756 photos');
+    assert.equal(describeDownload(job('downloading', at), entry('a', {kind: 'photos'})), 'Downloading · 60 of 756 photos');
+});
+
 test('a searched album waits for its photos to be checked', () => {
     const album = entry('p', {kind: 'photos'});
     const found = job('review', {item_index: 756, matches: {match: ['a', 'b'], unsure: ['c']}});

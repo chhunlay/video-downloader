@@ -540,7 +540,7 @@ async function startDownload(dtype) {
         kind: mode,
         created: Date.now(),
         // The face photos aren't kept in the browser, so a person search can't be retried from here
-        ...(onePerson ? {} : {fields}),
+        ...(onePerson ? {person: true} : {fields}),
     };
     startingEntries.unshift(entry);
     downloadJobs[entry.id] = newJob('starting');

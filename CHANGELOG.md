@@ -5,6 +5,11 @@ release and ordered newest first. Releases have git tags from v0.21.0 on;
 earlier versions are inferred from the commit history to give each meaningful
 batch of work its own entry.
 
+## [0.24.1] - 2026-12-27
+### Changed
+- A person search shows its two steps ("Step 1 of 2: getting the album to
+  search it"), so it no longer looks like it's downloading every photo.
+
 ## [0.24.0] - 2026-12-27
 ### Added
 - **Only one person:** add 1 to 5 photos of someone's face and the app finds

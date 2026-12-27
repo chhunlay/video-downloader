@@ -15,7 +15,7 @@ const STATUS_LABELS = {
     interrupted: 'Interrupted',
     paused: 'Paused',
     preparing: 'Reading the face photos (the first time takes a few minutes)',
-    checking: 'Looking for the person',
+    checking: 'Looking for the person',  // describeDownload adds the step
     review: 'Ready to check',
 };
 
@@ -71,6 +71,9 @@ function describeDownload(job, entry = {}) {
     if (job === null) return 'Expired';
     if (!job) return '';
     let label = STATUS_LABELS[job.status] || job.status;
+    // Every photo has to be fetched to find the person, which looks like downloading them all
+    if (entry.person && job.status === 'downloading') label = 'Step 1 of 2: getting the album to search it';
+    if (job.status === 'checking') label = 'Step 2 of 2: looking for the person';
     if (job.status === 'done' && job.saved_locally) label = 'Saved to Downloads';
     if (job.status === 'error' && job.error) label += ': ' + job.error;
     const parts = [label];
