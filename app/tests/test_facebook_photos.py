@@ -322,6 +322,13 @@ def test_a_photo_that_cannot_be_saved_is_skipped_and_listed(client, facebook):
     assert [item["url"] for item in job.failed_items] == ["https://www.facebook.com/photo/?fbid=2"]
 
 
+def test_a_failed_photo_is_listed_once(client, facebook):
+    """Checks looking again after the last photo doesn't list a bad photo twice."""
+    facebook.update(total=9, bad={"3": ValueError("not a photo")})
+    job = start(client)
+    assert len(facebook["opened"]) == 2 and len(job.failed_items) == 1 and "Facebook lists 9" in job.note
+
+
 def test_going_offline_pauses_instead_of_skipping(client, facebook):
     """Checks photos aren't lost when the connection drops while saving one."""
     facebook["bad"] = {"2": requests.ConnectionError("offline")}
@@ -334,6 +341,33 @@ def test_missing_photos_are_reported(client, facebook):
     facebook["total"] = 5
     job = start(client)
     assert job.status == "done" and "Facebook lists 5" in job.note
+
+
+def test_an_album_that_ends_early_is_looked_at_again(client, facebook, monkeypatch):
+    """Checks the app goes on from the last photo by itself when Facebook ends an album too soon."""
+    whole = webapp.facebook_photos.Album
+
+    class EndsEarly(whole):
+        """Shows two photos the first time, and everything after that."""
+
+        def __iter__(self):
+            """Yields the photos."""
+            for n, photo in enumerate(super().__iter__()):
+                if len(facebook["opened"]) == 1 and n == 2:
+                    return
+                yield photo
+
+    monkeypatch.setattr(webapp.facebook_photos, "Album", EndsEarly)
+    job = start(client)
+    assert (job.status, job.note, len(zipped(job))) == ("done", None, 3)
+    assert facebook["opened"][1] == (("2", "a.123"), {"1", "2"})
+
+
+def test_an_unknown_total_is_said(client, facebook):
+    """Checks a page's photos, which come without a total, aren't passed off as complete."""
+    facebook["total"] = None
+    job = start(client)
+    assert job.status == "done" and "some may be missing" in job.note and job.item_count == 0
 
 
 def test_stops_at_the_limit(client, facebook, monkeypatch):
