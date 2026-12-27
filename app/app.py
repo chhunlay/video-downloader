@@ -473,37 +473,46 @@ def run_photos(job_id, url):
     known = {os.path.splitext(name)[0].split("_", 1)[1] for name in _saved_photos(folder)}
     count = len(known)
     failed = list(job.failed_items)
-    last = job.options.get("last")
-    album = facebook_photos.Album(url, resume=tuple(last) if last and count else None, known=known)
+    last = job.options.get("last") if count else None
     total = job.item_count if count else 0
     note = None
 
     try:
-        for photo in album:
-            if store.get(job_id) is None:
-                return  # deleted; run_job removes the folder
-            if count >= MAX_PHOTOS:
-                note = f"Stopped at {MAX_PHOTOS} photos, the most for one download"
+        while True:
+            before = count
+            album = facebook_photos.Album(url, resume=tuple(last) if last else None, known=known)
+            for photo in album:
+                if store.get(job_id) is None:
+                    return  # deleted; run_job removes the folder
+                if count >= MAX_PHOTOS:
+                    note = f"Stopped at {MAX_PHOTOS} photos, the most for one download"
+                    break
+                if shutil.disk_usage(store.root_dir).free < MIN_FREE_BYTES:
+                    raise facebook_photos.AlbumStopped("The disk is almost full. Free some space, then continue")
+                total = total or album.total or 0
+                name = f"{count + 1:04d}_{photo['id']}.{photo['extension']}"
+                try:
+                    facebook_photos.save_photo(photo["url"], os.path.join(folder, name))
+                except (requests.ConnectionError, requests.Timeout) as e:
+                    # Offline: pausing keeps this photo for later, skipping would lose it
+                    raise facebook_photos.AlbumStopped(facebook_photos.UNREACHABLE) from e
+                except (OSError, ValueError):
+                    link = f"https://www.facebook.com/photo/?fbid={photo['id']}"
+                    # Looking again, or continuing, can meet the same photo twice
+                    if all(item["url"] != link for item in failed):
+                        failed.append({"url": link, "error": "Couldn't save this photo"})
+                    store.update(job_id, failed_items=list(failed))
+                    continue
+                count += 1
+                known.add(photo["id"])
+                last = [photo["id"], photo["set_id"]]
+                store.update(job_id, title=job.title or photo["title"] or "Facebook photos",
+                             item_index=count, item_count=max(total, count) if total else 0,
+                             percent=min(int(count * 95 / total), 95) if total else 0,
+                             options={**job.options, "last": last})
+            # Facebook sometimes ends an album early: look again from the last photo until nothing new comes
+            if note or count == before or count + len(failed) >= total:
                 break
-            if shutil.disk_usage(store.root_dir).free < MIN_FREE_BYTES:
-                raise facebook_photos.AlbumStopped("The disk is almost full. Free some space, then continue")
-            total = total or album.total or 0
-            name = f"{count + 1:04d}_{photo['id']}.{photo['extension']}"
-            try:
-                facebook_photos.save_photo(photo["url"], os.path.join(folder, name))
-            except (requests.ConnectionError, requests.Timeout) as e:
-                # Offline: pausing keeps this photo for later, skipping would lose it
-                raise facebook_photos.AlbumStopped(facebook_photos.UNREACHABLE) from e
-            except (OSError, ValueError):
-                link = f"https://www.facebook.com/photo/?fbid={photo['id']}"
-                failed.append({"url": link, "error": "Couldn't save this photo"})
-                store.update(job_id, failed_items=list(failed))
-                continue
-            count += 1
-            store.update(job_id, title=job.title or photo["title"] or "Facebook photos",
-                         item_index=count, item_count=max(total, count) if total else 0,
-                         percent=min(int(count * 95 / total), 95) if total else 0,
-                         options={**job.options, "last": [photo["id"], photo["set_id"]]})
     except facebook_photos.AlbumStopped as e:
         if count:
             store.update(job_id, status="paused", note=str(e))
@@ -524,6 +533,8 @@ def run_photos(job_id, url):
     if not note and count + len(failed) < min(total, MAX_PHOTOS):
         # Never pass off a short album as complete
         note = f"Facebook lists {total}; the rest may be videos or not public"
+    elif not note and not total:
+        note = "Facebook didn't say how many there are, so some may be missing"
     zip_photos(job_id, note)
 
 
