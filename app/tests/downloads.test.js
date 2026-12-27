@@ -93,3 +93,12 @@ test('an album that stopped partway can go on or be saved as it is', () => {
     assert.deepEqual(rowActions(album, job('interrupted')), ['retry', 'remove']);
     assert.deepEqual(rowActions(entry('v', {fields: {}}), job('interrupted', {item_index: 5})), ['retry', 'remove']);
 });
+
+test('a searched album waits for its photos to be checked', () => {
+    const album = entry('p', {kind: 'photos'});
+    const found = job('review', {item_index: 756, matches: {match: ['a', 'b'], unsure: ['c']}});
+    assert.equal(isRunning(found), false);
+    assert.equal(describeDownload(found, album), 'Ready to check · 2 found · 1 not sure');
+    assert.deepEqual(rowActions(album, found), ['choose', 'delete']);
+    assert.deepEqual(rowActions(album, job('error')), ['remove']);
+});
