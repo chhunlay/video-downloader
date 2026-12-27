@@ -153,7 +153,7 @@ photos**. An album link pasted in the normal box switches there by itself.
 | Album: `facebook.com/media/set/?set=...` | The whole album |
 | Post: `facebook.com/<name>/posts/...` or a `share/p/` link | That post's photos |
 | Photo: `facebook.com/photo/?fbid=...&set=...` | The whole album it's in; without `set=`, that one photo |
-| Page: `facebook.com/<name>/photos` | The page's photos |
+| Page: `facebook.com/<name>/photos` | The page's recent photos, often not all of them: use its album links instead |
 
 - **Public photos only.** The app doesn't log in to Facebook.
 - **About one photo a second**, up to 1,000 per download. Albums run one at a
